@@ -1,0 +1,112 @@
+# AgentCore lab: six prototypes before 1 January
+
+Each prototype adds one AgentCore piece on top of the last. By the end, you've
+deployed, secured, observed and evaluated an agent with every main piece.
+
+| # | Prototype | AgentCore pieces | Target week |
+|---|-----------|------------------|-------------|
+| 1 | **Travel helper**: Strands agent with four offline tools | Runtime, Observability | w/c 23 Nov |
+| 2 | **Personal assistant that remembers you**: same agent, remembers preferences across sessions | Memory (short-term + long-term strategies) | w/c 30 Nov |
+| 3 | **Tool-connected agent**: your own API/Lambda exposed as MCP tools, with sign-in in front of the agent | Gateway, Identity (inbound OAuth with Cognito, outbound credentials) | w/c 7 Dec |
+| 4 | **Data-analyst agent**: uploads a CSV, writes and runs Python, reads a web page | Code Interpreter, Browser | w/c 14 Dec |
+| 5 | **Guardrailed agent**: Cedar policies that block tool calls, plus quality scoring | Policy, Evaluations (batch + online) | w/c 21 Dec |
+| 6 | **Background agent (capstone)**: runs on a schedule with no chat, does work asynchronously, reports back | Runtime async tasks, EventBridge schedule, everything above | Christmas → 31 Dec |
+
+P6 is the one closest to the new job: the AI Innovation team mostly builds background agents.
+
+```mermaid
+flowchart LR
+    P1["P1 Travel helper<br/>Runtime, Observability"] --> P2["P2 Remembers you<br/>+ Memory"]
+    P2 --> P3["P3 Tools and sign-in<br/>+ Gateway, Identity"]
+    P3 --> P4["P4 Data analyst<br/>+ Code Interpreter, Browser"]
+    P4 --> P5["P5 Guardrails<br/>+ Policy, Evaluations"]
+    P5 --> P6["P6 Background agent<br/>everything, on a schedule"]
+```
+
+Each folder (`p01hello/`, `p02memory/`, ...) starts as a copy of the previous one, and its `LAB.md` is the guide:
+the ideas, the steps, checks to run yourself, and diagrams.
+
+**In this repo so far:** P1 and P2 (`p01hello/`, `p02memory/`). P3 to P6 will be added as they're finished.
+Nothing here is tied to an AWS account: your first `agentcore deploy` fills in `agentcore/aws-targets.json`
+with your own.
+
+---
+
+## One-time setup on your personal laptop
+
+1. **Tools**: Node 20+, Python 3.10+, [uv](https://docs.astral.sh/uv/), AWS CLI v2.
+   ```bash
+   npm install -g @aws/agentcore      # the new AgentCore CLI (v1.x)
+   ```
+   Note: the older Python `bedrock-agentcore-starter-toolkit` CLI is deprecated. Many
+   courses and blog posts still use its commands (`agentcore configure`, `agentcore launch`).
+   The new CLI uses `agentcore create / dev / deploy / invoke`, as below.
+2. **AWS account**:
+   - Sign in as an IAM Identity Center user or IAM user with admin rights. Don't use root.
+   - Run `aws configure sso` (or `aws configure`) and set the **region to `us-east-1` (N. Virginia)**.
+     The whole lab was built and tested there: every AgentCore feature is available, and the Claude model
+     we use (`global.anthropic.claude-sonnet-4-6`) has quota there. Each `LAB.md` starts with
+     `export AWS_PROFILE=<your-profile> AWS_REGION=us-east-1`, and the AWS console must be switched to
+     N. Virginia too, or your resources won't show up.
+   - In the Bedrock console (N. Virginia), open **Model access** and make sure Anthropic Claude models are enabled.
+     The first time, Anthropic models ask you to fill in a short use-case form.
+     Newer Claude models can show a quota of 0 in a new account. If a model call fails with a quota or
+     throttling error, use the model above.
+   - **Set a budget alert** under Billing → Budgets (e.g. £20/month) before deploying anything.
+3. **Link the laptop to Claude**: open this chat in the Claude desktop app on the personal laptop and
+   choose **+ → Add folder** for the folder holding this lab. Then I can run commands there directly.
+
+## How the CLI works (read this first if you're new)
+
+A **CLI** (command-line interface) is a program you control by typing commands instead of clicking.
+In this lab, "the CLI" usually means **`agentcore`**.
+
+Think of it as a builder working from a plan:
+
+- **The plan** is one file per prototype: `agentcore/agentcore.json`. It lists what the project needs,
+  e.g. "one agent, one Memory, one Gateway with a currency tool".
+- **The builder** is the `agentcore` command. It edits the plan, prepares everything, and builds the real things in AWS.
+
+It always works in three stages, and **only the last one touches AWS or costs money**:
+
+```mermaid
+flowchart LR
+    subgraph Laptop["Your laptop: free, nothing in AWS yet"]
+        A["1. agentcore add<br/>writes the plan<br/>(agentcore.json)"] --> B["2. agentcore build<br/>blueprint + code zips<br/>(agentcore/cdk/cdk.out)"]
+    end
+    subgraph AWS["AWS: costs money"]
+        C["3. agentcore deploy<br/>creates the real resources"]
+    end
+    B --> C
+```
+
+| Command | In plain words | Touches AWS? |
+|---|---|---|
+| `agentcore add memory / gateway / gateway-target` | "Write this piece into the plan." | No, it only edits `agentcore.json` |
+| `agentcore build` | "Turn the plan into a detailed blueprint and zip the code, but don't send it." Useful to check before paying for anything. | No |
+| `agentcore deploy` | "Send the blueprint to AWS and build it all." | **Yes**, it creates billed resources |
+| `agentcore status`, `logs`, `traces`, `invoke` | Look at what's deployed, or talk to it | Reads only (`invoke` costs the model call) |
+
+Mistakes are free to fix on the laptop, so look at what `add` wrote before you deploy. In P3, `add gateway`
+quietly set a default (`"protocolType": "None"`) that we didn't want. We spotted it in `agentcore.json`
+and changed it to `"MCP"` before anything reached AWS.
+
+**Other CLIs in this lab, each with one job:**
+
+| Command | Its job |
+|---|---|
+| `agentcore` | Builds and runs AgentCore projects (plan → AWS) |
+| `aws` | Looks at or changes anything in your AWS account (`aws login`, the checks in each `LAB.md`) |
+| `git` | Saves versions of the lab, like "track changes" for a folder |
+| `uv` | Installs the Python libraries a project needs and runs Python with them |
+| `npm` | Installs Node.js tools: the `agentcore` CLI itself and the CDK it uses |
+
+**A safe habit:** run anything that stays on your laptop or only reads from AWS freely. Pause before anything
+that creates or deletes things in AWS (`deploy`, `remove`), and check what it's about to do.
+
+## Tearing things down
+
+Deployed resources cost money while they exist. To remove everything a project deployed:
+```bash
+agentcore remove all --yes && agentcore deploy --yes
+```

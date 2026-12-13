@@ -1,0 +1,12 @@
+[project]
+name = "p02memory-ui"
+version = "0.1.0"
+description = "Local chat page for the deployed P1 agent (not deployed itself)"
+requires-python = ">=3.10"
+dependencies = [
+    "boto3[crt]",   # AWS SDK; [crt] is needed for credentials from `aws login`
+    "streamlit",    # turns a Python script into a web page
+]
+
+[tool.uv]
+package = false   # just a script, nothing to install as a package
