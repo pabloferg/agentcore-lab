@@ -101,5 +101,18 @@ The first run of `check-packages.sh` found the same two things in every module (
   because the code's file is named after its fingerprint, so changed code always gets a new name.
 
 P1 to P3 get the same changes (both CDK packages, and the tracing library) at the end of the course.
+
+**What Dependabot found that our scan missed.** The first push with Dependabot on reported 110 alerts, 86 of them
+for **Pillow** (an image library) in P1's and P2's Streamlit page. Our scan had said ✓.
+- **Why:** a `uv.lock` can hold *two* versions of a package, one per range of Python versions. P1's page allows
+  Python 3.10, so its lock file has Pillow 12.3.0 for 3.10 and 13.0.0 for 3.11 and later. Our scan only checked
+  the version for the Python on the laptop (13.0.0, which is fixed). Dependabot checks every version in the file.
+- **Real risk:** none today, because the page runs on Python 3.13 with Pillow 13.0.0. But someone on Python 3.10
+  would get the vulnerable one.
+- **Fixes:**
+  - `check-packages.sh` now checks **every version in each lock file**, and shows the scanner's own error if it fails.
+  - For P1 and P2's pages, raising `requires-python` to `>=3.11` drops the old version from the lock file.
+    That's on the end-of-course list.
+- **Lesson:** two independent checks are better than one. The second one found a blind spot in the first.
 The lesson: **none of the lab's own code changed, yet four working modules picked up known problems in a
 few weeks.** Packages age. That's why the scan is a habit, not a one-off.

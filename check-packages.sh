@@ -24,12 +24,41 @@ for module in "${modules[@]}"; do
   # Python: the agent, the chat page and any Lambda that has a lock file
   while IFS= read -r lock; do
     dir=$(dirname "$lock")
-    (cd "$dir" && uv export --frozen --no-hashes --no-emit-project -q > "$work/req.txt") || {
-      echo "  $dir: couldn't read uv.lock"; problems=1; continue; }
-    if out=$(uvx -q "$PIP_AUDIT" --no-deps --disable-pip --progress-spinner off -r "$work/req.txt" 2>/dev/null); then
-      echo "  ✓ $dir ($(grep -c . "$work/req.txt") packages)"
+    # Every version in the lock file, not only the ones for this computer's Python: a lock file can
+    # hold a second, older version for older Pythons (P1's page had two Pillows), and GitHub's
+    # Dependabot flags those too. pip-audit takes each package once per list, so a package with
+    # two versions goes into two lists.
+    rm -f "$work"/req-*.txt
+    python3 - "$lock" "$work" <<'PY' || { echo "  ✗ $dir: couldn't read uv.lock"; problems=1; continue; }
+import sys, tomllib
+lock = tomllib.load(open(sys.argv[1], "rb"))
+lists = []
+for package in lock.get("package", []):
+    if "registry" not in package.get("source", {}):  # skip our own project and local folders
+        continue
+    line = f"{package['name']}=={package['version']}\n"
+    for listed in lists:
+        if package["name"] not in listed:
+            break
+    else:
+        listed = {}
+        lists.append(listed)
+    listed[package["name"]] = line
+for i, listed in enumerate(lists):
+    open(f"{sys.argv[2]}/req-{i}.txt", "w").write("".join(listed.values()))
+PY
+    count=$(cat "$work"/req-*.txt | grep -c .)
+    found=""
+    for req in "$work"/req-*.txt; do
+      if ! out=$(uvx -q "$PIP_AUDIT" --no-deps --disable-pip --progress-spinner off -r "$req" 2>&1); then
+        # findings come as a table; anything else is the scanner failing, so show its message
+        found+=$(echo "$out" | grep -v '^WARNING' | grep -E '^[A-Za-z0-9_.-]+ +[0-9]|^ERROR|Error' || echo "$out" | tail -3)$'\n'
+      fi
+    done
+    if [ -z "$found" ]; then
+      echo "  ✓ $dir ($count package versions)"
     else
-      echo "  ✗ $dir"; echo "$out" | sed 's/^/      /'; problems=1
+      echo "  ✗ $dir"; printf '%s' "$found" | sed 's/^/      /'; problems=1
     fi
   done < <(find "$module" -name uv.lock -not -path '*/node_modules/*' -not -path '*/.*/*' | sort)
   # The CDK (TypeScript) that describes the AWS resources; it runs on your laptop during deploys
