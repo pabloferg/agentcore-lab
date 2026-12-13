@@ -189,6 +189,15 @@ authenticator app (Google Authenticator, Microsoft Authenticator, 1Password...) 
 5. Open **Behind the scenes** to see every event: memories, model calls, tool requests (they arrive in pieces), charts and
    the cost estimate.
 
+**After your first message: keep the agent's logs for 30 days.** AWS creates the agent's log group on its first
+message, outside the stack, and keeps it **forever** by default. Conversations are in those logs, so limit them:
+```bash
+G=$(aws logs describe-log-groups --log-group-name-prefix /aws/bedrock-agentcore/runtimes/p03gateway --query 'logGroups[0].logGroupName' --output text)
+aws logs put-retention-policy --log-group-name $G --retention-in-days 30
+aws logs describe-log-groups --log-group-name-prefix $G --query 'logGroups[].[logGroupName,retentionInDays]' --output text
+```
+*Expect:* the log group's name and `30`.
+
 ## The checks (run them yourself)
 
 **C0. Find everything** (run it first, in the same terminal; nothing is hard-coded)
@@ -352,7 +361,13 @@ Sonnet 5.5 would be a third cheaper ($2 / $10), and Haiku 5.5 about 30 times che
 - The app client secret lives in Cognito and in your `ui/.env.local` (mode 600, gitignored).
 - Nothing secret is in git.
 
+**Packages:** before each deploy, run `./check-packages.sh p03gateway` from the lab folder. It checks every
+package this module installs against public lists of known security problems. What to do with a finding,
+and why packages need watching at all: [Keeping packages safe](../KEEPING-PACKAGES-SAFE.md).
+
 **Still open:**
+- Packages (first scan, 13 December 2026): the agent's tracing library (OpenTelemetry) and the CDK have known
+  problems, both low risk here. The fixes are in [Keeping packages safe](../KEEPING-PACKAGES-SAFE.md); P4 has them.
 - The agent's role may call any Bedrock model; narrow it to the one in use.
 - A hosted page would keep its secret in Secrets Manager and need HTTPS and rate limits.
 

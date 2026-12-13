@@ -1,0 +1,129 @@
+{
+  "name": "p04analyst",
+  "version": 2,
+  "managedBy": "CDK",
+  "runtimes": [
+    {
+      "name": "agent",
+      "modelProvider": "Bedrock",
+      "build": "CodeZip",
+      "entrypoint": "main.py",
+      "codeLocation": "app/agent",
+      "runtimeVersion": "PYTHON_3_14",
+      "protocol": "HTTP"
+    }
+  ],
+  "memories": [
+    {
+      "name": "travel_memory",
+      "description": "What the travel helper remembers about each user",
+      "eventExpiryDuration": 30,
+      "strategies": [
+        {
+          "type": "USER_PREFERENCE",
+          "namespaceTemplates": [
+            "/users/{actorId}/preferences"
+          ]
+        },
+        {
+          "type": "SEMANTIC",
+          "name": "travel_memory_Facts",
+          "description": "Lasting facts about the user. Deployed as a custom strategy with our own extraction instructions: see agentcore/cdk/lib/cdk-stack.ts (agentcore.json can't express them)",
+          "namespaceTemplates": [
+            "/users/{actorId}/facts"
+          ]
+        }
+      ]
+    }
+  ],
+  "knowledgeBases": [],
+  "credentials": [],
+  "evaluators": [],
+  "onlineEvalConfigs": [],
+  "agentCoreGateways": [
+    {
+      "name": "tools",
+      "protocolType": "MCP",
+      "description": "Tools for the travel helper, exposed as MCP",
+      "targets": [
+        {
+          "name": "currency",
+          "targetType": "lambda",
+          "toolDefinitions": [
+            {
+              "name": "convert_currency",
+              "description": "Convert an amount of money from one currency to another using today's European Central Bank reference rate. Use it for any question about exchange rates or prices in another currency. Covers about 30 major currencies; rates update once per working day.",
+              "inputSchema": {
+                "type": "object",
+                "properties": {
+                  "amount": {
+                    "type": "number",
+                    "description": "Amount to convert, e.g. 100"
+                  },
+                  "from_currency": {
+                    "type": "string",
+                    "description": "3-letter ISO code of the source currency, e.g. EUR"
+                  },
+                  "to_currency": {
+                    "type": "string",
+                    "description": "3-letter ISO code of the target currency, e.g. JPY"
+                  }
+                },
+                "required": [
+                  "amount",
+                  "from_currency",
+                  "to_currency"
+                ]
+              }
+            },
+            {
+              "name": "rate_history",
+              "description": "Daily European Central Bank reference rates for up to 3 currencies against a base currency over the last N days (max 92). Use it for questions about how a currency has moved, trends or comparisons over time. No rates at weekends or on holidays.",
+              "inputSchema": {
+                "type": "object",
+                "properties": {
+                  "base_currency": {
+                    "type": "string",
+                    "description": "3-letter ISO code of the base currency, e.g. EUR"
+                  },
+                  "currencies": {
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    },
+                    "description": "1 to 3 currency codes to compare against the base, e.g. [\"JPY\", \"GBP\"]"
+                  },
+                  "days": {
+                    "type": "integer",
+                    "description": "How many days back from today, 1 to 92. Default 30."
+                  }
+                },
+                "required": [
+                  "base_currency",
+                  "currencies"
+                ]
+              }
+            }
+          ],
+          "compute": {
+            "host": "Lambda",
+            "implementation": {
+              "language": "Python",
+              "path": "app/tools/currency",
+              "handler": "handler.handler"
+            },
+            "pythonVersion": "PYTHON_3_13",
+            "timeout": 10,
+            "memorySize": 128
+          }
+        }
+      ],
+      "authorizerType": "AWS_IAM",
+      "enableSemanticSearch": false,
+      "exceptionLevel": "NONE"
+    }
+  ],
+  "policyEngines": [],
+  "configBundles": [],
+  "harnesses": []
+}

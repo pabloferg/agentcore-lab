@@ -9,8 +9,8 @@ deployed, secured, observed and evaluated an agent with every main piece.
 | 2 | **Personal assistant that remembers you**: same agent, remembers preferences across sessions | Memory (short-term + long-term strategies) | w/c 30 Nov |
 | 3 | **Tool-connected agent**: your own API/Lambda exposed as MCP tools, with sign-in in front of the agent | Gateway, Identity (inbound OAuth with Cognito, outbound credentials) | w/c 7 Dec |
 | 4 | **Data-analyst agent**: uploads a CSV, writes and runs Python, reads a web page | Code Interpreter, Browser | w/c 14 Dec |
-| 5 | **Guardrailed agent**: Cedar policies that block tool calls, plus quality scoring | Policy, Evaluations (batch + online) | w/c 21 Dec |
-| 6 | **Background agent (capstone)**: runs on a schedule with no chat, does work asynchronously, reports back | Runtime async tasks, EventBridge schedule, everything above | Christmas → 31 Dec |
+| 5 | **Guardrailed agent**: Cedar policies that block tool calls, quality scoring, and a safe way to ship a change (test sets, A/B tests, version aliases) | Policy, Evaluations (batch + online), runtime endpoints | w/c 21 Dec |
+| 6 | **Background agent (capstone)**: runs on a schedule or when something happens (a file arrives), with no chat; does work asynchronously, reports back | Runtime async tasks, EventBridge schedule and events, everything above | Christmas → 31 Dec |
 
 P6 is the one closest to the new job: the AI Innovation team mostly builds background agents.
 
@@ -23,12 +23,28 @@ flowchart LR
     P5 --> P6["P6 Background agent<br/>everything, on a schedule"]
 ```
 
+## After the six: four more modules
+
+Planned on 13 December 2026, with no dates yet. They cover what teams that build agents for a living do
+beyond the six prototypes: long jobs, changing things in real systems, company documents and voice.
+
+| # | Module | AgentCore pieces |
+|---|--------|------------------|
+| 7 | **Long tasks with helpers**: for jobs that take a long time, the agent gets a workspace of files, skills it loads only when needed, and helper agents it starts itself | Managed harness, skills, agent-to-agent (A2A) |
+| 8 | **Acts for you, with your OK**: the agent writes to a real service you own (such as your calendar), and every write waits for your approval | Identity (outbound: token vault and consent), an approval step |
+| 9 | **Knows your documents**: answers from a folder of documents and shows its sources | Knowledge base, an evaluation that checks answers against the sources |
+| 10 | **Talk to it**: speak to the agent and hear it answer, with the same tools and memory | Runtime two-way streaming (WebSocket), a speech model (Amazon Nova Sonic) |
+
+```mermaid
+flowchart LR
+    P6["P6 Background agent"] --> P7["P7 Long tasks<br/>+ harness, skills, helpers"]
+    P7 --> P8["P8 Acts for you<br/>+ Identity outbound, approvals"]
+    P8 --> P9["P9 Knows your documents<br/>+ Knowledge base"]
+    P9 --> P10["P10 Talk to it<br/>+ two-way streaming, speech"]
+```
+
 Each folder (`p01hello/`, `p02memory/`, ...) starts as a copy of the previous one, and its `LAB.md` is the guide:
 the ideas, the steps, checks to run yourself, and diagrams.
-
-**In this repo so far:** P1, P2 and P3 (`p01hello/`, `p02memory/`, `p03gateway/`). P4 to P6 will be added as they're finished.
-Nothing here is tied to an AWS account: your first `agentcore deploy` fills in `agentcore/aws-targets.json`
-with your own.
 
 ---
 
@@ -110,3 +126,7 @@ Deployed resources cost money while they exist. To remove everything a project d
 ```bash
 agentcore remove all --yes && agentcore deploy --yes
 ```
+
+**In this repo so far:** P1 to P4 (`p01hello/`, `p02memory/`, `p03gateway/`, `p04analyst/`). P5 and P6 will be added as they're finished.
+Nothing here is tied to an AWS account: your first `agentcore deploy` fills in `agentcore/aws-targets.json`
+with your own. Before each deploy, run `./check-packages.sh <module>`: see [Keeping packages safe](KEEPING-PACKAGES-SAFE.md).
