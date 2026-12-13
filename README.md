@@ -26,7 +26,7 @@ flowchart LR
 Each folder (`p01hello/`, `p02memory/`, ...) starts as a copy of the previous one, and its `LAB.md` is the guide:
 the ideas, the steps, checks to run yourself, and diagrams.
 
-**In this repo so far:** P1 and P2 (`p01hello/`, `p02memory/`). P3 to P6 will be added as they're finished.
+**In this repo so far:** P1, P2 and P3 (`p01hello/`, `p02memory/`, `p03gateway/`). P4 to P6 will be added as they're finished.
 Nothing here is tied to an AWS account: your first `agentcore deploy` fills in `agentcore/aws-targets.json`
 with your own.
 

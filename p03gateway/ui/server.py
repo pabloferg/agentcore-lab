@@ -1,0 +1,333 @@
+"""The chat page's local server (NEW in P3, replaces the Streamlit page).
+
+Runs on your laptop only (http://localhost:8501) and does three jobs:
+1. Sign-in with Cognito (the OAuth "authorization code" flow with PKCE and a client secret):
+   /login sends the browser to Cognito's sign-in page; Cognito sends it back to /oauth2callback
+   with a one-time code, which this server swaps for tokens.
+2. Keeps the tokens here, in memory. The browser only gets a random session cookie that its
+   scripts can't read ("backend for frontend"), so even a bad script in the page can't steal them.
+3. Passes your messages to the agent in AWS with the access token, and streams the reply back.
+
+The page itself (static/) is plain HTML, CSS and JavaScript. Run setup_sign_in.py once first, then:
+
+    uv run python server.py
+
+Restarting the server forgets every session: just sign in again.
+"""
+import base64
+import hashlib
+import json
+import logging
+import os
+import secrets
+import sys
+import time
+from dataclasses import dataclass, field
+from pathlib import Path
+from urllib.parse import quote, urlencode
+
+import httpx
+import jwt
+import uvicorn
+from starlette.applications import Starlette
+from starlette.middleware import Middleware
+from starlette.middleware.trustedhost import TrustedHostMiddleware
+from starlette.requests import Request
+from starlette.responses import FileResponse, JSONResponse, RedirectResponse, Response, StreamingResponse
+from starlette.routing import Mount, Route
+from starlette.staticfiles import StaticFiles
+
+from costs import ReplyMeter  # NEW: live cost estimate
+
+HERE = Path(__file__).parent
+# Must match CHAT_PAGE_URL in agentcore/cdk/lib/cdk-stack.ts: Cognito only returns users to that address.
+PAGE_URL = "http://localhost:8501"
+PORT = 8501
+COOKIE = "travel_session"
+MAX_PROMPT = 4000  # characters per message
+PENDING_LOGIN_SECONDS = 300  # a sign-in must finish within 5 minutes
+
+logging.basicConfig(level=logging.INFO, format="%(asctime)s %(message)s", datefmt="%H:%M:%S")
+log = logging.getLogger("chat")
+logging.getLogger("httpx").setLevel(logging.WARNING)  # no line per request to Cognito or the agent
+
+
+def load_settings() -> dict:
+    """Settings from .env.local (written by setup_sign_in.py). Refuse to start without them."""
+    path = HERE / ".env.local"
+    if not path.exists():
+        sys.exit("No .env.local. Run:  AWS_PROFILE=<your-profile> uv run python setup_sign_in.py")
+    settings = {}
+    for line in path.read_text().splitlines():
+        if line.strip() and not line.startswith("#") and "=" in line:
+            key, value = line.split("=", 1)
+            settings[key.strip()] = value.strip()
+    needed = ["AWS_REGION", "AGENT_RUNTIME_ARN", "COGNITO_DISCOVERY_URL", "COGNITO_CLIENT_ID", "COGNITO_CLIENT_SECRET"]
+    if missing := [k for k in needed if not settings.get(k)]:
+        sys.exit(f".env.local is missing {missing}. Run setup_sign_in.py again.")
+    return settings
+
+
+SETTINGS = load_settings()
+CLIENT_ID = SETTINGS["COGNITO_CLIENT_ID"]
+CLIENT_AUTH = (CLIENT_ID, SETTINGS["COGNITO_CLIENT_SECRET"])
+# Cognito publishes its addresses (sign-in page, token exchange, public keys...) in one document
+COGNITO = httpx.get(SETTINGS["COGNITO_DISCOVERY_URL"], timeout=10).raise_for_status().json()
+COGNITO_KEYS = jwt.PyJWKClient(COGNITO["jwks_uri"], cache_keys=True)
+AGENT_URL = (
+    f"https://bedrock-agentcore.{SETTINGS['AWS_REGION']}.amazonaws.com/runtimes/"
+    f"{quote(SETTINGS['AGENT_RUNTIME_ARN'], safe='')}/invocations?qualifier=DEFAULT"
+)
+
+
+@dataclass
+class Session:
+    """One signed-in browser. Lives only in this server's memory."""
+    username: str
+    access_token: str
+    refresh_token: str
+    expires_at: float
+    chat_id: str = field(default_factory=lambda: new_chat_id())
+    chat_cost: float = 0.0  # estimated $ for this chat, and since sign-in (see costs.py)
+    total_cost: float = 0.0
+
+    def expired(self) -> bool:
+        return time.time() > self.expires_at - 30  # 30 s early, so a request never arrives expired
+
+
+SESSIONS: dict[str, Session] = {}  # cookie value -> session
+PENDING: dict[str, dict] = {}  # sign-ins in progress: state -> PKCE verifier, nonce, start time
+
+
+def new_chat_id() -> str:
+    # The agent's session ID: chosen here, never by the browser. AgentCore needs 33+ characters.
+    return f"chat-{secrets.token_hex(16)}"
+
+
+def current(request: Request) -> Session | None:
+    session = SESSIONS.get(request.cookies.get(COOKIE, ""))
+    if session and session.expired():
+        SESSIONS.pop(request.cookies.get(COOKIE, ""), None)
+        return None
+    return session
+
+
+def same_origin(request: Request) -> bool:
+    """Blocks other websites from making your browser post here (cross-site request forgery)."""
+    return request.headers.get("origin") == PAGE_URL
+
+
+# ---------- sign-in ----------
+
+async def login(request: Request) -> Response:
+    now = time.time()
+    for state in [s for s, p in PENDING.items() if now - p["started"] > PENDING_LOGIN_SECONDS]:
+        PENDING.pop(state, None)
+    state, nonce, verifier = secrets.token_urlsafe(32), secrets.token_urlsafe(32), secrets.token_urlsafe(64)
+    PENDING[state] = {"verifier": verifier, "nonce": nonce, "started": now}
+    # PKCE: send a hash of a random secret now; show the secret itself when swapping the code
+    challenge = base64.urlsafe_b64encode(hashlib.sha256(verifier.encode()).digest()).rstrip(b"=").decode()
+    query = urlencode({
+        "response_type": "code", "client_id": CLIENT_ID, "redirect_uri": f"{PAGE_URL}/oauth2callback",
+        "scope": "openid profile", "state": state, "nonce": nonce,
+        "code_challenge": challenge, "code_challenge_method": "S256",
+    })
+    return RedirectResponse(f"{COGNITO['authorization_endpoint']}?{query}", status_code=303)
+
+
+async def callback(request: Request) -> Response:
+    params = request.query_params
+    pending = PENDING.pop(params.get("state", ""), None)  # one use only
+    if params.get("error"):
+        log.warning("sign-in failed at Cognito: %s", params.get("error"))
+        return RedirectResponse("/?signin=failed", status_code=303)
+    if not pending or time.time() - pending["started"] > PENDING_LOGIN_SECONDS or not params.get("code"):
+        # Unknown or old sign-in: started before this server restarted, took too long, or not started here
+        log.warning("sign-in refused: this server didn't start it, or it took over %d minutes", PENDING_LOGIN_SECONDS // 60)
+        return RedirectResponse("/?signin=retry", status_code=303)
+    async with httpx.AsyncClient(timeout=10) as http:
+        response = await http.post(COGNITO["token_endpoint"], auth=CLIENT_AUTH, data={
+            "grant_type": "authorization_code", "code": params["code"],
+            "redirect_uri": f"{PAGE_URL}/oauth2callback", "code_verifier": pending["verifier"],
+        })
+    if response.status_code != 200:
+        log.warning("code exchange refused: HTTP %s", response.status_code)
+        return RedirectResponse("/?signin=failed", status_code=303)
+    tokens = response.json()
+    try:  # the ID token says who signed in; check it was really made by Cognito for us
+        claims = jwt.decode(
+            tokens["id_token"], COGNITO_KEYS.get_signing_key_from_jwt(tokens["id_token"]).key,
+            algorithms=["RS256"], audience=CLIENT_ID, issuer=COGNITO["issuer"],
+            options={"require": ["exp", "iat", "sub", "nonce"]},
+        )
+    except (jwt.PyJWTError, KeyError) as error:
+        log.warning("ID token rejected: %s", type(error).__name__)
+        return RedirectResponse("/?signin=failed", status_code=303)
+    if claims.get("token_use") != "id" or not secrets.compare_digest(claims["nonce"], pending["nonce"]):
+        return RedirectResponse("/?signin=failed", status_code=303)
+
+    session_id = secrets.token_urlsafe(32)
+    SESSIONS[session_id] = Session(
+        username=claims.get("cognito:username", "you"), access_token=tokens["access_token"],
+        refresh_token=tokens.get("refresh_token", ""), expires_at=time.time() + int(tokens.get("expires_in", 3600)),
+    )
+    log.info("signed in: %s", SESSIONS[session_id].username)
+    page = RedirectResponse("/", status_code=303)
+    # httponly: page scripts can't read it; samesite=lax: other sites can't post with it.
+    # (No "secure" flag: the page is plain http on localhost, which never leaves your laptop.)
+    page.set_cookie(COOKIE, session_id, httponly=True, samesite="lax", path="/", max_age=3600)
+    return page
+
+
+async def logout(request: Request) -> Response:
+    if not same_origin(request):
+        return JSONResponse({"error": "forbidden"}, status_code=403)
+    session = SESSIONS.pop(request.cookies.get(COOKIE, ""), None)
+    if session and session.refresh_token:
+        try:  # revoke the tokens at Cognito, so they stop working right away
+            async with httpx.AsyncClient(timeout=10) as http:
+                await http.post(COGNITO["revocation_endpoint"], auth=CLIENT_AUTH, data={"token": session.refresh_token})
+        except httpx.HTTPError:
+            log.warning("could not revoke the token (it still expires within the hour)")
+    # Also end the sign-in at Cognito itself, or its page would sign you straight back in
+    end = f"{COGNITO['end_session_endpoint']}?{urlencode({'client_id': CLIENT_ID, 'logout_uri': PAGE_URL})}"
+    response = JSONResponse({"redirect": end})
+    response.delete_cookie(COOKIE, path="/")
+    return response
+
+
+# ---------- the page's API ----------
+
+async def me(request: Request) -> Response:
+    session = current(request)
+    if not session:
+        return JSONResponse({"signedIn": False})
+    return JSONResponse({"signedIn": True, "username": session.username,
+                         "expiresAt": int(session.expires_at), "chatId": session.chat_id,
+                         "chatCost": session.chat_cost, "totalCost": session.total_cost})
+
+
+async def new_chat(request: Request) -> Response:
+    session = current(request)
+    if not same_origin(request) or not session:
+        return JSONResponse({"error": "signed out"}, status_code=401)
+    session.chat_id = new_chat_id()
+    session.chat_cost = 0.0
+    return JSONResponse({"chatId": session.chat_id, "chatCost": 0.0, "totalCost": session.total_cost})
+
+
+async def chat(request: Request) -> Response:
+    session = current(request)
+    if not same_origin(request) or not session:
+        return JSONResponse({"error": "signed out"}, status_code=401)
+    if request.headers.get("content-type", "").split(";")[0] != "application/json":
+        return JSONResponse({"error": "send JSON"}, status_code=415)
+    try:
+        prompt = (await request.json()).get("prompt", "")
+    except (ValueError, AttributeError):
+        prompt = None
+    if not isinstance(prompt, str) or not prompt.strip() or len(prompt) > MAX_PROMPT:
+        return JSONResponse({"error": f"Send a message of 1 to {MAX_PROMPT} characters."}, status_code=400)
+
+    async def relay():
+        """The agent's reply arrives as `data: {...}` lines (server-sent events). Pass each
+        event on to the page as one JSON line, unchanged, so the page can show everything."""
+        def line(event) -> bytes:
+            return (json.dumps(event) + "\n").encode()
+
+        meter, started = ReplyMeter(), time.monotonic()
+
+        def cost_event() -> bytes:
+            """NEW: one extra event at the end, added by this server (not the agent): the estimate."""
+            cost = meter.estimate(time.monotonic() - started)
+            session.chat_cost += cost["total"]
+            session.total_cost += cost["total"]
+            return line({"cost": {**cost, "chat": session.chat_cost, "session": session.total_cost}})
+
+        headers = {
+            "Authorization": f"Bearer {session.access_token}",
+            "Content-Type": "application/json",
+            "X-Amzn-Bedrock-AgentCore-Runtime-Session-Id": session.chat_id,
+        }
+        try:
+            async with httpx.AsyncClient(timeout=httpx.Timeout(10, read=300)) as http:
+                async with http.stream("POST", AGENT_URL, headers=headers, json={"prompt": prompt}) as reply:
+                    if reply.status_code in (401, 403):
+                        await reply.aread()
+                        log.warning("agent refused the token: HTTP %s", reply.status_code)
+                        yield line({"signedOut": True})
+                        return
+                    if reply.status_code != 200:
+                        body = (await reply.aread())[:300].decode(errors="replace")
+                        log.warning("agent error HTTP %s: %s", reply.status_code, body)
+                        yield line({"error": f"The agent returned HTTP {reply.status_code}."})
+                        return
+                    async for raw in reply.aiter_lines():
+                        if raw.startswith("data: "):
+                            try:
+                                event = json.loads(raw[len("data: "):])
+                            except ValueError:
+                                continue
+                            meter.see(event)
+                            yield line(event)
+            yield cost_event()
+        except httpx.HTTPError as error:
+            log.warning("could not reach the agent: %s", type(error).__name__)
+            yield line({"error": "Could not reach the agent. Check your connection and try again."})
+            if meter.model_calls:  # it may have spent something before the connection dropped
+                yield cost_event()
+
+    return StreamingResponse(relay(), media_type="application/x-ndjson", headers={"Cache-Control": "no-store"})
+
+
+async def index(request: Request) -> Response:
+    return FileResponse(HERE / "static" / "index.html")
+
+
+# ---------- security headers for every response ----------
+
+CSP = ("default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; "
+       "connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'")
+
+
+class SecurityHeaders:
+    """Only our own files may run or load on the page (no inline scripts, nothing from other sites)."""
+    def __init__(self, app):
+        self.app = app
+
+    async def __call__(self, scope, receive, send):
+        async def send_with_headers(message):
+            if message["type"] == "http.response.start":
+                message.setdefault("headers", [])
+                message["headers"] += [
+                    (b"content-security-policy", CSP.encode()),
+                    (b"x-content-type-options", b"nosniff"),
+                    (b"referrer-policy", b"no-referrer"),
+                    (b"x-frame-options", b"DENY"),
+                ]
+            await send(message)
+        await self.app(scope, receive, send_with_headers)
+
+
+app = Starlette(
+    routes=[
+        Route("/", index),
+        Route("/login", login),
+        Route("/oauth2callback", callback),
+        Route("/logout", logout, methods=["POST"]),
+        Route("/api/me", me),
+        Route("/api/new-chat", new_chat, methods=["POST"]),
+        Route("/api/chat", chat, methods=["POST"]),
+        Mount("/static", StaticFiles(directory=HERE / "static"), name="static"),
+    ],
+    middleware=[
+        # Only answer to "localhost": stops other websites reaching this server through DNS tricks
+        Middleware(TrustedHostMiddleware, allowed_hosts=["localhost", "127.0.0.1"]),
+        Middleware(SecurityHeaders),
+    ],
+)
+
+if __name__ == "__main__":
+    print(f"Chat page: {PAGE_URL}  (Ctrl+C to stop)")
+    # 127.0.0.1: reachable from this laptop only. No access log: sign-in URLs carry one-time codes.
+    uvicorn.run(app, host="127.0.0.1", port=PORT, access_log=False, log_level="warning")
