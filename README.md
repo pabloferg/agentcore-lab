@@ -12,8 +12,6 @@ deployed, secured, observed and evaluated an agent with every main piece.
 | 5 | **Guardrailed agent**: Cedar policies that block tool calls, quality scoring, and a safe way to ship a change (test sets, A/B tests, version aliases) | Policy, Evaluations (batch + online), runtime endpoints |
 | 6 | **Background agent (capstone)**: runs on a schedule or when something happens (a file arrives), with no chat; does work asynchronously, reports back | Runtime async tasks, EventBridge schedule and events, everything above |
 
-P6 is the one closest to the new job: the AI Innovation team mostly builds background agents.
-
 ```mermaid
 flowchart LR
     P1["P1 Travel helper<br/>Runtime, Observability"] --> P2["P2 Remembers you<br/>+ Memory"]
@@ -69,8 +67,8 @@ the ideas, the steps, checks to run yourself, and diagrams.
      Newer Claude models can show a quota of 0 in a new account. If a model call fails with a quota or
      throttling error, use the model above.
    - **Set a budget alert** under Billing → Budgets (e.g. £20/month) before deploying anything.
-3. **Link the laptop to Claude**: open this chat in the Claude desktop app on the personal laptop and
-   choose **+ → Add folder** for the folder holding this lab. Then I can run commands there directly.
+3. **Optional: an AI coding assistant.** This lab was built step by step with Claude Code. If you use one,
+   open the lab's folder in it, so it can read the code and run the commands with you.
 
 ## How the CLI works (read this first if you're new)
 
