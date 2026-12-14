@@ -1,0 +1,6 @@
+[project]
+name = "currency-tool"
+version = "0.1.0"
+description = "convert_currency Lambda behind the AgentCore Gateway (standard library only)"
+requires-python = ">=3.13"
+dependencies = []

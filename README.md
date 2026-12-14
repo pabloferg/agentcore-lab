@@ -9,7 +9,7 @@ deployed, secured, observed and evaluated an agent with every main piece.
 | 2 | **Personal assistant that remembers you**: same agent, remembers preferences across sessions | Memory (short-term + long-term strategies) |
 | 3 | **Tool-connected agent**: your own API/Lambda exposed as MCP tools, with sign-in in front of the agent | Gateway, Identity (inbound OAuth with Cognito, outbound credentials) |
 | 4 | **Data-analyst agent**: uploads a CSV, writes and runs Python, reads a web page | Code Interpreter, Browser |
-| 5 | **Guardrailed agent**: Cedar policies that block tool calls, quality scoring, and a safe way to ship a change (test sets, A/B tests, version aliases) | Policy, Evaluations (batch + online), runtime endpoints |
+| 5 | **Guardrailed agent**: attack it with prompt injection, then defend it (a code rule, a Bedrock Guardrail, Cedar policies on tool calls), grade its answers, and ship changes through staging | Policy, Evaluations (online + on demand), runtime endpoints, Bedrock Guardrails |
 | 6 | **Background agent (capstone)**: runs on a schedule or when something happens (a file arrives), with no chat; does work asynchronously, reports back | Runtime async tasks, EventBridge schedule and events, everything above |
 
 ```mermaid
@@ -125,6 +125,6 @@ Deployed resources cost money while they exist. To remove everything a project d
 agentcore remove all --yes && agentcore deploy --yes
 ```
 
-**In this repo so far:** P1 to P4 (`p01hello/`, `p02memory/`, `p03gateway/`, `p04analyst/`). P5 and P6 will be added as they're finished.
+**In this repo so far:** P1 to P5 (`p01hello/`, `p02memory/`, `p03gateway/`, `p04analyst/`, `p05guardrails/`). P6 will be added when it's finished.
 Nothing here is tied to an AWS account: your first `agentcore deploy` fills in `agentcore/aws-targets.json`
 with your own. Before each deploy, run `./check-packages.sh <module>`: see [Keeping packages safe](KEEPING-PACKAGES-SAFE.md).
