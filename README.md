@@ -1,16 +1,16 @@
-# AgentCore lab: six prototypes before 1 January
+# AgentCore lab: one agent, built up one piece at a time
 
 Each prototype adds one AgentCore piece on top of the last. By the end, you've
 deployed, secured, observed and evaluated an agent with every main piece.
 
-| # | Prototype | AgentCore pieces | Target week |
-|---|-----------|------------------|-------------|
-| 1 | **Travel helper**: Strands agent with four offline tools | Runtime, Observability | w/c 23 Nov |
-| 2 | **Personal assistant that remembers you**: same agent, remembers preferences across sessions | Memory (short-term + long-term strategies) | w/c 30 Nov |
-| 3 | **Tool-connected agent**: your own API/Lambda exposed as MCP tools, with sign-in in front of the agent | Gateway, Identity (inbound OAuth with Cognito, outbound credentials) | w/c 7 Dec |
-| 4 | **Data-analyst agent**: uploads a CSV, writes and runs Python, reads a web page | Code Interpreter, Browser | w/c 14 Dec |
-| 5 | **Guardrailed agent**: Cedar policies that block tool calls, quality scoring, and a safe way to ship a change (test sets, A/B tests, version aliases) | Policy, Evaluations (batch + online), runtime endpoints | w/c 21 Dec |
-| 6 | **Background agent (capstone)**: runs on a schedule or when something happens (a file arrives), with no chat; does work asynchronously, reports back | Runtime async tasks, EventBridge schedule and events, everything above | Christmas → 31 Dec |
+| # | Prototype | AgentCore pieces |
+|---|-----------|------------------|
+| 1 | **Travel helper**: Strands agent with four offline tools | Runtime, Observability |
+| 2 | **Personal assistant that remembers you**: same agent, remembers preferences across sessions | Memory (short-term + long-term strategies) |
+| 3 | **Tool-connected agent**: your own API/Lambda exposed as MCP tools, with sign-in in front of the agent | Gateway, Identity (inbound OAuth with Cognito, outbound credentials) |
+| 4 | **Data-analyst agent**: uploads a CSV, writes and runs Python, reads a web page | Code Interpreter, Browser |
+| 5 | **Guardrailed agent**: Cedar policies that block tool calls, quality scoring, and a safe way to ship a change (test sets, A/B tests, version aliases) | Policy, Evaluations (batch + online), runtime endpoints |
+| 6 | **Background agent (capstone)**: runs on a schedule or when something happens (a file arrives), with no chat; does work asynchronously, reports back | Runtime async tasks, EventBridge schedule and events, everything above |
 
 P6 is the one closest to the new job: the AI Innovation team mostly builds background agents.
 
@@ -25,8 +25,8 @@ flowchart LR
 
 ## After the six: four more modules
 
-Planned on 13 December 2026, with no dates yet. They cover what teams that build agents for a living do
-beyond the six prototypes: long jobs, changing things in real systems, company documents and voice.
+They cover what teams that build agents for a living do beyond the six prototypes: long jobs,
+changing things in real systems, company documents and voice.
 
 | # | Module | AgentCore pieces |
 |---|--------|------------------|
