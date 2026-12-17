@@ -49,6 +49,7 @@ MAX_STORIES = 5
 MAX_ARTICLE_CHARS = 12_000  # about 3,000 tokens: news articles are short
 MAX_FIELD = 300
 STORY_SECONDS = 240  # one story may take this long; 5 stories fit well inside the session's 30 minutes
+JUDGE_LIMITS = {"turns": 3, "structured_output_attempts": 2, "total_tokens": 30_000}  # filling in one form
 AWS_CALLS = Config(connect_timeout=5, read_timeout=30, retries={"total_max_attempts": 3})
 ARTICLE = re.compile(r"^https://www\.bbc\.co\.uk/news/articles/([a-z0-9]{8,20})$")
 LOADED_ARTICLE = re.compile(r"^https://www\.bbc\.(?:co\.uk|com)/news/articles/([a-z0-9]{8,20})(?:[?#].*)?$")
@@ -162,7 +163,13 @@ async def judge(title: str, text: str, memories: list[str]) -> Verdict:
         as_data("memories", "\n".join(f"- {m}" for m in memories) or "(nothing remembered)"),
         "Answer about this article only.",
     ])
-    return await agent.structured_output_async(Verdict, prompt)
+    # A normal agent run (not structured_output_async), so the trace has the "invoke_agent" step
+    # the news_faithful judge needs. The only tool is Strands' own form-filling one; the limits stop
+    # a model that keeps going instead of filling in the form.
+    result = await agent.invoke_async(prompt, structured_output_model=Verdict, limits=JUDGE_LIMITS)
+    if not isinstance(result.structured_output, Verdict):
+        raise ValueError("the model did not fill in the form")
+    return result.structured_output
 
 
 async def one_story(story: dict, user: str) -> dict:

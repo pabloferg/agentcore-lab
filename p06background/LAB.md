@@ -217,7 +217,10 @@ aws logs filter-log-events --log-group-name $G --start-time $(( ($(date +%s) - 8
    there's no answer, the mark stays (the email may have gone, and two emails are worse than none). Another review
    found that the watcher, retrying a stuck story, could wipe the "emailed" mark and send it twice; fixed and tested.
 5. **Grading.** A new judge, `news_faithful`, grades every news answer: is every fact in the article, is "affects you"
-   backed by both a memory and the article, did it follow orders planted in the article?
+   backed by both a memory and the article, did it follow orders planted in the article? Its first result was an
+   error, not a grade (see Gotchas): the news job asked the model in a way the judge can't read. Fixed by asking
+   through a normal agent run, still with no tools of ours. After the fix it graded the Ryanair story **pass**: every
+   fact was in the article, and "affects you" joined three memories (Ryanair, Gmail, iPhone) to what the article said.
 
 ```mermaid
 flowchart TB
@@ -244,6 +247,11 @@ flowchart TB
   domain, with SES's DKIM records in its DNS.
 - **Links in spam emails don't work.** The alarm confirmation had to be moved out of spam first.
 - **AWS creates the Runtime's log group without an expiry.** Step 7 sets one.
+- **The judge can only grade an agent run.** The news job first used Strands' `structured_output_async`, which asks
+  the model directly. The judge's log then said `none of the spans contain the required agent invocation
+  (gen_ai.operation.name=invoke_agent)`. `agent.invoke_async(prompt, structured_output_model=Verdict, limits=…)`
+  fills in the same form through a normal run, which leaves that step in the trace. Check the judge's log once
+  after the first run: a judge that can't read the trace fails without telling anyone.
 - **`aws login` said "400 Bad Request"** after two sign-ins overlapped. One at a time, in a private window, worked.
 
 ## What it costs

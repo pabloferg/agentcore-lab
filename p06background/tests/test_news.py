@@ -11,6 +11,7 @@ import unicodedata
 sys.path.insert(0, ".")
 os.environ.pop("NEWS_USER_PARAMETER", None)
 import news  # noqa: E402
+real_judge = news.judge  # the fakes below replace it; the last checks test the real one
 
 failures = 0
 
@@ -209,6 +210,49 @@ expect("REVIEW: a repeated call counts the story as accepted but doesn't start i
        first == again == {"accepted": 1} and len(started) == 1)
 expect("a bad payload is refused with a reason, nothing started",
        "error" in asyncio.run(news.invoke({"stories": "x"}, Context())))
+
+
+# --- the model call itself. The news_faithful judge grades a trace only if it has an "invoke_agent"
+# step, which a normal agent run records and structured_output_async doesn't (found live).
+made, asked = [], []
+
+
+class FakeResult:
+    def __init__(self, form):
+        self.structured_output = form
+
+
+class FakeAgent:
+    reply = None
+
+    def __init__(self, **settings):
+        made.append(settings)
+
+    async def invoke_async(self, prompt, **options):
+        asked.append(options)
+        return FakeResult(FakeAgent.reply)
+
+    async def structured_output_async(self, model, prompt):
+        asked.append({"structured_output_async": True})
+        return FakeAgent.reply
+
+
+news.Agent, news.load_model = FakeAgent, lambda: "model"
+FakeAgent.reply = news.Verdict(is_cyber=True, summary="s", what_to_do="w", affects_you="")
+verdict = asyncio.run(real_judge("Title", "Body", ["a memory"]))
+expect("FIX: the model is asked through a normal agent run, filling in the Verdict form",
+       verdict is FakeAgent.reply and len(asked) == 1 and asked[0].get("structured_output_model") is news.Verdict)
+expect("the model is given no tools of ours", made[-1].get("tools") == [])
+limits = asked[0].get("limits") or {}
+expect("FIX: the run has limits (at most 3 turns, and a token cap)",
+       0 < limits.get("turns", 0) <= 3 and 0 < limits.get("total_tokens", 0) <= 50_000)
+FakeAgent.reply = None
+try:
+    asyncio.run(real_judge("Title", "Body", []))
+    no_form_refused = False
+except ValueError:
+    no_form_refused = True
+expect("FIX: a run that ends without a filled-in form is an error, never an empty verdict", no_form_refused)
 
 print(f"FAILURES: {failures}")
 sys.exit(1 if failures else 0)
