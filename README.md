@@ -67,8 +67,11 @@ the ideas, the steps, checks to run yourself, and diagrams.
      Newer Claude models can show a quota of 0 in a new account. If a model call fails with a quota or
      throttling error, use the model above.
    - **Set a budget alert** under Billing → Budgets (e.g. £20/month) before deploying anything.
-3. **Optional: an AI coding assistant.** This lab was built step by step with Claude Code. If you use one,
-   open the lab's folder in it, so it can read the code and run the commands with you.
+3. **Optional, and a good way to learn: an AI coding assistant.** This lab was built step by step with
+   Claude Code. Open the lab's folder in yours and ask it to teach you, starting with P1. [`AGENTS.md`](AGENTS.md)
+   tells it how: one step at a time, in plain words, stopping before anything that costs money, and flagging
+   security risks as they come up. Claude Code reads it through `CLAUDE.md`, and many other assistants read
+   `AGENTS.md` by themselves; with any other, ask it to read `AGENTS.md` first.
 
 ## How the CLI works (read this first if you're new)
 
