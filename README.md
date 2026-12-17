@@ -10,7 +10,7 @@ deployed, secured, observed and evaluated an agent with every main piece.
 | 3 | **Tool-connected agent**: your own API/Lambda exposed as MCP tools, with sign-in in front of the agent | Gateway, Identity (inbound OAuth with Cognito, outbound credentials) |
 | 4 | **Data-analyst agent**: uploads a CSV, writes and runs Python, reads a web page | Code Interpreter, Browser |
 | 5 | **Guardrailed agent**: attack it with prompt injection, then defend it (a code rule, a Bedrock Guardrail, Cedar policies on tool calls), grade its answers, and ship changes through staging | Policy, Evaluations (online + on demand), runtime endpoints, Bedrock Guardrails |
-| 6 | **Background agent (capstone)**: runs on a schedule or when something happens (a file arrives), with no chat; does work asynchronously, reports back | Runtime async tasks, EventBridge schedule and events, everything above |
+| 6 | **Background agent**: every hour, a cheap watcher checks BBC Technology news; when a new cybersecurity story appears, a second agent (no chat, no tools) reads it and emails you a summary, what to do and whether it affects you, at most 3 a day | Runtime async tasks (a second, IAM-only Runtime), EventBridge Scheduler, plus SES, DynamoDB and CloudWatch alarms |
 
 ```mermaid
 flowchart LR
@@ -128,6 +128,6 @@ Deployed resources cost money while they exist. To remove everything a project d
 agentcore remove all --yes && agentcore deploy --yes
 ```
 
-**In this repo so far:** P1 to P5 (`p01hello/`, `p02memory/`, `p03gateway/`, `p04analyst/`, `p05guardrails/`). P6 will be added when it's finished.
+**In this repo so far:** P1 to P6 (`p01hello/`, `p02memory/`, `p03gateway/`, `p04analyst/`, `p05guardrails/`, `p06background/`). P7 will be added when it's finished.
 Nothing here is tied to an AWS account: your first `agentcore deploy` fills in `agentcore/aws-targets.json`
 with your own. Before each deploy, run `./check-packages.sh <module>`: see [Keeping packages safe](KEEPING-PACKAGES-SAFE.md).

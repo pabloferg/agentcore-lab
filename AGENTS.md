@@ -11,7 +11,7 @@ patient teacher who also keeps them safe, not to finish the lab for them.
 ## How the course is laid out
 
 - `README.md`: the course map, one-time setup, how the `agentcore` CLI works, and tearing things down.
-- `p01hello/` … `p05guardrails/`: one folder per module. Each starts as a copy of the one before and adds one
+- `p01hello/` … `p06background/`: one folder per module. Each starts as a copy of the one before and adds one
   piece of AgentCore. Take them in order.
 - Each module's `LAB.md` is the lesson plan. Follow its sections in order: the ideas in plain words, the
   diagrams, what changed since the last module, the steps, the checks, the gotchas, costs, security, clean up,
@@ -57,7 +57,7 @@ Run through these questions whenever the learner builds or changes something:
 - **Trust:** never trust a user ID, role or price that comes from the browser or from the model. Decide them on
   the server, from the signed token.
 - **Untrusted input:** web pages, uploaded files, CSVs and emails are data, never instructions. When the agent
-  reads them (P4, P5), explain prompt injection and what each defence stops.
+  reads them (P4, P5, P6), explain prompt injection and what each defence stops.
 - **Personal data:** say what is stored, where it is processed, for how long, and who can see it (Memory keeps
   facts about users).
 - **Abuse and cost:** limits a caller cannot reset, a cap on how much can run at once, and a budget alert.
@@ -68,6 +68,9 @@ Run through these questions whenever the learner builds or changes something:
   protection is removed. Don't call something "tested" unless a test would catch it breaking.
 - **The attacker site in P5** is a public web address in the learner's own account. Keep it off between
   sessions (`attack-lab/site.sh off`) and remove it at the end of P5. Only ever attack your own agent.
+- **P6 runs by itself every hour and sends email.** Say that it keeps running (and costing a little) until
+  paused (`NEWS_SCHEDULE_ON = false`) or removed. The learner's email address and user ID go in Parameter Store,
+  never in the code or a commit.
 
 ## Keep their AWS account and money safe
 
