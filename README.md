@@ -46,6 +46,95 @@ the ideas, the steps, checks to run yourself, and diagrams.
 
 ---
 
+## AWS in five minutes (new to AWS? start here)
+
+**The goal:** if you've never used AWS, this gets you a safe account and a laptop that can talk to it, ready
+for P1. Reading it takes five minutes; doing it takes about half an hour, most of it waiting for
+emails and codes.
+
+### What AWS is, in plain words
+
+- **AWS** rents you computers and ready-made services (databases, AI models, email...) by the minute.
+  You pay only for what you use, and nothing has a monthly fee until you create it.
+- **An AWS account** is one bill plus one box that holds everything you build. Every service, every agent,
+  every log in this course lives inside it.
+- **A region** is where in the world things run. This course uses **`us-east-1` (N. Virginia)** for
+  everything. The console shows one region at a time (top right). If something seems to be missing, check
+  the region first.
+- **Two ways in:** the **console** (the website, aws.amazon.com, for clicking and looking) and the **CLI**
+  (the `aws` command on your laptop, for typing). They see the same account.
+- **IAM** (Identity and Access Management) decides who can sign in to the account and what each one may do.
+
+### 1. Create the account
+
+Go to [aws.amazon.com](https://aws.amazon.com) → **Create an AWS account**. You'll need an email address,
+a card and a phone for a verification code. Choose the free **Basic support** plan.
+
+If sign-up asks you to choose between a **Free plan** and a **Paid plan**, choose the **Paid plan**. Both get
+starter credits (at least $100 when this was written). The Free plan blocks some features, and one of them is
+the "global" kind of Claude model this course uses, so P1 would fail. You still pay nothing beyond the
+credits until you use more, and the budget alert in the next step tells you when.
+
+### 2. Two sign-ins, two jobs
+
+The email you signed up with is the **root user**. It can do anything, including close the account and
+change the card, so you lock it away and make a second sign-in for daily work.
+
+```mermaid
+flowchart TB
+    Acct["Your AWS account<br/>(one bill, one box for everything)"]
+    Acct --> Root["Root user<br/>signs in with your email<br/>billing and emergencies only"]
+    Acct --> Admin["IAM user, e.g. lab-admin<br/>signs in with account ID + username<br/>all daily work"]
+    Admin --> CLI["CLI profile, e.g. agentcore-lab<br/>aws login, no keys stored"]
+```
+
+1. **Protect the root user.** Signed in with your email: account name (top right) → **Security credentials**
+   → **Assign MFA device**. An authenticator app on your phone is fine.
+2. **While you're still root, two billing settings.** Billing → **Budgets** → create a monthly cost budget
+   (for example £20) with email alerts, so a mistake costs a few pounds, not hundreds. Then account name →
+   **Account** → **IAM user and role access to Billing information** → **Activate**. Without it, even an
+   admin user can't see the bill.
+3. **Create your daily sign-in.** Open **IAM** → **Users** → **Create user**:
+   - User name: something like `lab-admin`.
+   - Tick **Provide user access to the AWS Management Console**, choose **I want to create an IAM user**,
+     and set your own password.
+   - Permissions: **Attach policies directly** → **AdministratorAccess**.
+   - At the end, note the **console sign-in URL**. It contains your 12-digit **account ID**.
+4. **Sign out, and sign in as the new user.** On the sign-in page choose **IAM user**, then type the account
+   ID and the user name (`lab-admin`), **not your email**. Typing the email here is the most common
+   sign-in mistake: it fails with "Authentication failed". Then give this user MFA too (account name →
+   **Security credentials** → **Assign MFA device**).
+
+From now on you use `lab-admin` for everything, and the root user only for billing or if you're locked out.
+
+**Security:** `AdministratorAccess` can do anything in the account. That's fine for a personal learning
+account with MFA, but never share this sign-in or use it for a company account. Teams normally use
+**IAM Identity Center** instead (one sign-in for many accounts), and some people also put each project in its
+own AWS account with **AWS Organizations**. Both are optional here.
+
+### 3. Connect your laptop, with no keys
+
+Older guides tell you to create **access keys** (a long-lived ID and secret saved on your laptop). Don't:
+anyone who gets them can use your account until you delete them. The AWS CLI (version 2.32 or newer,
+check with `aws --version`) can sign in through the browser instead:
+
+```bash
+aws login --profile agentcore-lab
+```
+
+A browser page opens: sign in as `lab-admin` as above. If it asks for a region, type `us-east-1`. The CLI keeps
+short-lived credentials that renew themselves for a while; when they run out, run the same command again.
+`aws logout --profile agentcore-lab` removes them.
+
+Check it worked. It prints your account ID and `user/lab-admin`:
+
+```bash
+aws sts get-caller-identity --profile agentcore-lab
+```
+
+The **profile** name (`agentcore-lab` here) is just a label for this sign-in on your laptop. Each `LAB.md`
+starts with `export AWS_PROFILE=<your-profile> AWS_REGION=us-east-1`: put your profile name there.
+
 ## One-time setup on your personal laptop
 
 1. **Tools**: Node 20+, Python 3.10+, [uv](https://docs.astral.sh/uv/), AWS CLI v2.
@@ -56,8 +145,12 @@ the ideas, the steps, checks to run yourself, and diagrams.
    courses and blog posts still use its commands (`agentcore configure`, `agentcore launch`).
    The new CLI uses `agentcore create / dev / deploy / invoke`, as below.
 2. **AWS account**:
-   - Sign in as an IAM Identity Center user or IAM user with admin rights. Don't use root.
-   - Run `aws configure sso` (or `aws configure`) and set the **region to `us-east-1` (N. Virginia)**.
+   - **Set a budget alert first**, under Billing → Budgets (e.g. £20/month), before deploying anything
+     (step 2 of AWS in five minutes, if you followed it).
+   - New to AWS? Do **AWS in five minutes** above first. You need a daily sign-in with admin rights
+     (not the root user) and a CLI profile: `aws login --profile <your-profile>` for an IAM user, or
+     `aws configure sso` if you use IAM Identity Center.
+   - Use the **region `us-east-1` (N. Virginia)**.
      The whole lab was built and tested there: every AgentCore feature is available, and the Claude model
      we use (`global.anthropic.claude-sonnet-4-6`) has quota there. Each `LAB.md` starts with
      `export AWS_PROFILE=<your-profile> AWS_REGION=us-east-1`, and the AWS console must be switched to
@@ -66,7 +159,6 @@ the ideas, the steps, checks to run yourself, and diagrams.
      The first time, Anthropic models ask you to fill in a short use-case form.
      Newer Claude models can show a quota of 0 in a new account. If a model call fails with a quota or
      throttling error, use the model above.
-   - **Set a budget alert** under Billing → Budgets (e.g. £20/month) before deploying anything.
 3. **Optional, and a good way to learn: an AI coding assistant.** This lab was built step by step with
    Claude Code. Open the lab's folder in yours and ask it to teach you, starting with P1. [`AGENTS.md`](AGENTS.md)
    tells it how: one step at a time, in plain words, stopping before anything that costs money, and flagging

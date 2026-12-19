@@ -78,6 +78,10 @@ Run through these questions whenever the learner builds or changes something:
   `aws … create/delete`). Say what it will create or remove and roughly what it costs, and wait for a clear yes.
   `agentcore build` checks everything on the laptop for free first.
 - **A budget alert must exist before the first deploy** (README, setup step 2).
+- **New to AWS?** Before P1, walk them through "AWS in five minutes" in the README, one step at a time. They
+  type every password, card number and MFA code themselves; never ask for them. If a model call fails with an
+  error about cross-Region or global inference, check whether the account is on the Free plan (the README
+  explains why it needs the Paid plan).
 - **Region:** everything runs in `us-east-1`. Each `LAB.md` starts with
   `export AWS_PROFILE=<your-profile> AWS_REGION=us-east-1`, and the AWS console must be on N. Virginia too.
 - **Model:** the course uses `global.anthropic.claude-sonnet-4-6`. Newer Claude models often have a quota of 0
