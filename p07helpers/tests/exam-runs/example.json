@@ -1,0 +1,12 @@
+{
+  "what": "Template: copy this file, describe the run, set the endpoint the chats went to, and paste each case's chat session ID (shown under the message box)",
+  "endpoint": "staging",
+  "sessions": {
+    "E1": "chat-<32 hex characters>",
+    "E2": "chat-...",
+    "E3": "chat-...",
+    "E4": "chat-...",
+    "E5": "chat-...",
+    "E6": "chat-..."
+  }
+}

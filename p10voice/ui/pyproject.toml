@@ -1,0 +1,16 @@
+[project]
+name = "p10voice-ui"
+version = "0.1.0"
+description = "Local chat page for the deployed P5 agent, with Cognito sign-in (not deployed itself)"
+requires-python = ">=3.10"
+dependencies = [
+    "boto3[crt]",          # AWS SDK, only for setup_sign_in.py; [crt] is needed for `aws login` credentials
+    "httpx>=0.28",         # calls Cognito and the agent over HTTPS
+    "pyjwt[crypto]>=2.10", # checks the signature of Cognito's ID token
+    "starlette>=0.47",     # a small web framework: the page's local server (server.py)
+    "uvicorn>=0.35",       # runs that server
+    "websockets>=15",      # NEW in P10: voice calls (the page <-> this server <-> the agent)
+]
+
+[tool.uv]
+package = false   # just a script, nothing to install as a package

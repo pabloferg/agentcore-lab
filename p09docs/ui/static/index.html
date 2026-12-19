@@ -1,0 +1,78 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Travel helper</title>
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="/static/app.css">
+  <script src="/static/markdown.js" defer></script>
+  <script src="/static/chart.js" defer></script>
+  <script src="/static/app.js" defer></script>
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand"><span class="logo" aria-hidden="true">🧳</span> Travel helper <span class="tag">P5</span></div>
+    <div class="top-actions" id="top-actions" hidden>
+      <span class="cost" id="cost" title="Estimated spend: this chat, and since you signed in. Worked out from tokens and AWS prices. The real bill is in the AWS Billing console, a day later."></span>
+      <a class="ghost bill" href="https://us-east-1.console.aws.amazon.com/billing/home#/bills" target="_blank" rel="noopener noreferrer">Real bill ↗</a>
+      <span class="user" id="user"></span>
+      <button class="ghost" id="new-chat" type="button">New chat</button>
+      <button class="ghost" id="toggle-events" type="button" aria-expanded="false">Behind the scenes</button>
+      <button class="ghost" id="sign-out" type="button">Sign out</button>
+    </div>
+  </header>
+
+  <!-- Shown until you sign in -->
+  <main class="signin" id="signin-view" hidden>
+    <div class="card">
+      <div class="big-logo" aria-hidden="true">🧳</div>
+      <h1>Travel helper</h1>
+      <p>Times, dates, units, live exchange rates and charts, from an agent that remembers you.</p>
+      <p class="notice" id="signin-notice" hidden></p>
+      <a class="primary" href="/login">Sign in</a>
+      <p class="fine">You'll sign in on Cognito's own page with your password and a 6-digit code from your authenticator app. This page never sees your password.</p>
+    </div>
+  </main>
+
+  <!-- The chat -->
+  <div class="layout" id="chat-view" hidden>
+    <main class="chat">
+      <div class="messages" id="messages">
+        <div class="empty" id="empty">
+          <h2>Where are you headed?</h2>
+          <p>Try one of these, or ask anything about times, dates, units and exchange rates.</p>
+          <div class="suggestions">
+            <button type="button" class="suggestion">How much is 100 EUR in Japanese yen?</button>
+            <button type="button" class="suggestion">Chart the euro against the dollar over the last month</button>
+            <button type="button" class="suggestion">How many days until 1 March 2027?</button>
+            <button type="button" class="suggestion">Remember that I prefer temperatures in Celsius</button>
+          </div>
+        </div>
+      </div>
+      <div class="attachment" id="attachment" hidden>
+        <span id="attachment-name"></span>
+        <button type="button" id="attachment-remove" aria-label="Remove the file">×</button>
+      </div>
+      <form class="composer" id="composer">
+        <button class="attach" id="attach" type="button" aria-label="Attach a CSV file" title="Attach a CSV file (up to 1 MB)">📎</button>
+        <input type="file" id="file" accept=".csv,text/csv" hidden>
+        <textarea id="prompt" rows="1" maxlength="4000" placeholder="Message the travel helper…" aria-label="Message"></textarea>
+        <button class="send" id="send" type="submit" aria-label="Send">↑</button>
+      </form>
+      <p class="session-line">Chat session <code id="chat-id"></code></p>
+    </main>
+
+    <aside class="events" id="events" hidden>
+      <div class="events-head">
+        <h3>Behind the scenes</h3>
+        <button class="ghost small" id="clear-events" type="button">Clear</button>
+      </div>
+      <p class="events-help">Every event the agent sent, in order. Open one to see its JSON.</p>
+      <div class="event-list" id="event-list"></div>
+    </aside>
+  </div>
+
+  <div class="tooltip" id="tooltip" hidden></div>
+</body>
+</html>

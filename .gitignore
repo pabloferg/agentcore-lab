@@ -1,0 +1,17 @@
+# Logs from our runs: they contain whole conversations, so keep them out of git
+*.log
+
+# macOS / editors
+.DS_Store
+.vscode/
+.idea/
+
+# Local env files, in any folder (never commit secrets)
+.env
+.env.*
+
+# Python bytecode
+__pycache__/
+
+# AgentCore CLI state: your deployments' IDs and your account number
+**/agentcore/.cli/

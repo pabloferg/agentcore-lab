@@ -1,0 +1,27 @@
+date,city,country,category,amount,currency
+2026-03-02,Lisbon,Portugal,hotel,240.00,EUR
+2026-03-02,Lisbon,Portugal,food,58.40,EUR
+2026-03-03,Lisbon,Portugal,transport,12.80,EUR
+2026-03-03,Lisbon,Portugal,activities,35.00,EUR
+2026-03-04,Lisbon,Portugal,food,47.10,EUR
+2026-05-10,London,United Kingdom,hotel,310.00,GBP
+2026-05-10,London,United Kingdom,transport,24.60,GBP
+2026-05-11,London,United Kingdom,food,66.20,GBP
+2026-05-11,London,United Kingdom,activities,29.00,GBP
+2026-05-12,London,United Kingdom,food,41.75,GBP
+2026-07-21,Rome,Italy,hotel,420.00,EUR
+2026-07-21,Rome,Italy,food,73.50,EUR
+2026-07-22,Rome,Italy,activities,64.00,EUR
+2026-07-22,Rome,Italy,transport,18.00,EUR
+2026-07-23,Rome,Italy,food,88.90,EUR
+2026-09-14,Tokyo,Japan,hotel,62000,JPY
+2026-09-14,Tokyo,Japan,transport,3400,JPY
+2026-09-15,Tokyo,Japan,food,8900,JPY
+2026-09-15,Tokyo,Japan,activities,5500,JPY
+2026-09-16,Tokyo,Japan,food,11200,JPY
+2026-09-17,Tokyo,Japan,transport,14500,JPY
+2026-11-05,New York,United States,hotel,690.00,USD
+2026-11-05,New York,United States,food,112.30,USD
+2026-11-06,New York,United States,activities,78.00,USD
+2026-11-06,New York,United States,transport,46.50,USD
+2026-11-07,New York,United States,food,95.80,USD

@@ -1,0 +1,6 @@
+[server]
+headless = true          # don't ask for an email or open a browser when starting
+address = "localhost"    # only reachable from this laptop
+
+[browser]
+gatherUsageStats = false # don't send usage statistics to Streamlit

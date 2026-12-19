@@ -1,0 +1,405 @@
+/* AgentCore Lab chat page: light mode only, "liquid glass" panes over a live evening sky.
+
+   How the glass is made (ingredients used again and again below):
+   1. A clear white fill, only lightly tinted, with a soft sheen in the top-left corner.
+   2. backdrop-filter: works on whatever is BEHIND the element. A light blur (so the clouds stay
+      recognisable), a colour boost and a little extra brightness, so dark text stays readable.
+   3. Light on the glass: a faint 1px rim, a little lighter at the top-left and bottom-right,
+      plus a soft inner glow along the top and bottom edges, as thick glass catches light.
+      Kept faint on purpose: brighter rims read as white borders over the evening sky.
+   4. Bent light at the edges (Chrome and Edge only): glass.js adds an SVG filter that pulls the
+      background inwards near each pane's rim, as a curved lens would. Elsewhere, 1 to 3 only.
+
+   Corners are only gently rounded (the --r-... sizes below), so the glass reads as panes
+   rather than bubbles.
+
+   Everything lives in this file on purpose: the page's server sends a Content-Security-Policy
+   that only allows our own stylesheet (no inline styles, no fonts or images from other sites). */
+:root {
+  color-scheme: light;
+  --ink: #1d1d1f;
+  --muted: #464d5a;   /* darker than usual: the glass is clear, so text needs the contrast */
+  --faint: #5a6170;
+  --accent: #0062e0;
+  --accent-soft: rgba(10, 122, 255, 0.12);
+  --accent-ring: inset 0 0 0 1px rgba(10, 122, 255, 0.16);
+  --accent-fill: linear-gradient(180deg, #1673ee, #0a58cc);
+  --error: #c4291c;
+  --error-soft: rgba(255, 69, 58, 0.12);
+  --line: rgba(60, 72, 100, 0.13);   /* thin lines inside a panel */
+  --well: rgba(60, 72, 100, 0.065);  /* sunken areas: code, output */
+
+  /* corners */
+  --r-lg: 14px;  /* top bar, message box, side panel, sign-in card */
+  --r-md: 10px;  /* messages and suggestions */
+  --r-sm: 7px;   /* buttons, cards inside a reply, small labels */
+
+  /* the glass */
+  --sheen: radial-gradient(140% 100% at 0% 0%, rgba(255, 255, 255, 0.3), transparent 50%);
+  --glass: var(--sheen), linear-gradient(135deg, rgba(255, 255, 255, 0.3), rgba(255, 255, 255, 0.1));
+  --panel: var(--sheen), linear-gradient(180deg, rgba(255, 255, 255, 0.5), rgba(255, 255, 255, 0.38));
+  --inner: rgba(255, 255, 255, 0.5);
+  --hover: rgba(255, 255, 255, 0.62);
+  --hover-rim: 0 1px 3px rgba(24, 39, 75, 0.1);
+  --blur: blur(9px) saturate(1.2) brightness(1.12);
+  --rim: inset 0 10px 18px -12px rgba(255, 255, 255, 0.3), inset 0 -8px 16px -12px rgba(255, 255, 255, 0.16);
+  --shadow: 0 0 0 0.5px rgba(24, 39, 75, 0.07), 0 1px 2px rgba(24, 39, 75, 0.05), 0 8px 26px rgba(24, 39, 75, 0.09);
+  --shadow-float: 0 0 0 0.5px rgba(24, 39, 75, 0.08), 0 2px 6px rgba(24, 39, 75, 0.07), 0 16px 44px rgba(24, 39, 75, 0.15);
+  --button-shine: inset 0 1px 0 rgba(255, 255, 255, 0.45), inset 0 -1px 0 rgba(0, 40, 120, 0.2);
+  --spring: cubic-bezier(0.2, 0.9, 0.3, 1.25); /* overshoots a little, then settles */
+
+  /* sizes the layout needs in more than one place */
+  --bar-space: 76px;  /* the floating top bar (12px gap + 52px bar + 12px gap) */
+  --dock: 92px;       /* the message box plus the session line under it */
+
+  /* chart colours, by the names the model may ask for (chart.js uses them) */
+  --c-teal: #0f766e; --c-orange: #ea580c; --c-blue: #2563eb; --c-purple: #7c3aed; --c-pink: #db2777;
+  --c-green: #16a34a; --c-red: #dc2626; --c-amber: #d97706; --c-gray: #6b7280;
+
+  font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", ui-sans-serif, "Segoe UI", Inter, sans-serif;
+  font-size: 15px;
+  line-height: 1.55;
+  color: var(--ink);
+  -webkit-font-smoothing: antialiased;
+  /* The wallpaper: soft blobs of colour. Glass needs something colourful behind it to look like glass. */
+  background:
+    radial-gradient(38% 46% at 10% 14%, rgba(120, 190, 255, 0.85), transparent 72%),
+    radial-gradient(34% 42% at 90% 10%, rgba(190, 160, 255, 0.75), transparent 72%),
+    radial-gradient(40% 46% at 86% 90%, rgba(255, 170, 200, 0.7), transparent 72%),
+    radial-gradient(38% 44% at 12% 92%, rgba(120, 230, 205, 0.7), transparent 72%),
+    radial-gradient(30% 34% at 52% 48%, rgba(255, 220, 170, 0.55), transparent 72%),
+    #edf1f8;
+  background-attachment: fixed;
+}
+
+* { box-sizing: border-box; }
+html, body { height: 100%; margin: 0; }
+body { display: flex; flex-direction: column; overflow: hidden; }
+[hidden] { display: none !important; }
+button { font: inherit; color: inherit; cursor: pointer; }
+code, pre { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 0.86em; }
+
+/* Buttons press in a little and spring back */
+button, .primary, .ghost {
+  transition: transform 0.28s var(--spring), background-color 0.2s, box-shadow 0.2s, color 0.2s, filter 0.2s;
+}
+button:active:not(:disabled), .primary:active { transform: scale(0.96); }
+:focus-visible { outline: 2px solid rgba(10, 122, 255, 0.65); outline-offset: 2px; }
+
+/* ---------- the sky ---------- */
+
+/* Live 3D clouds (clouds.js draws them) behind everything; clicks pass through. It is drawn
+   small and stretched to fill the window: clouds are soft, so nobody sees the difference.
+   Until it starts, or in a browser that can't run it, the colour wallpaper above shows instead. */
+.sky {
+  position: fixed; inset: 0; width: 100%; height: 100%; z-index: -1; pointer-events: none; display: block;
+  opacity: 0; transition: opacity 1.6s ease;
+}
+.sky.ready { opacity: 1; }
+
+/* Small text that sits straight on the sky (the memory line above a reply, the timings under it,
+   the session line) gets a soft label of frosted white behind it. Without one it is lost against
+   bright clouds and the dark evening sky alike. No blur here: a plain fill costs nothing to draw. */
+.memory-slot > *, .footer, .session-line, .empty p {
+  width: fit-content; max-width: 100%; padding: 2px 9px; border-radius: var(--r-sm);
+  background: rgba(255, 255, 255, 0.5); -webkit-backdrop-filter: var(--blur); backdrop-filter: var(--blur);
+  box-shadow: 0 0 0 0.5px rgba(24, 39, 75, 0.08), 0 2px 8px rgba(24, 39, 75, 0.1);
+}
+
+/* ---------- the glass itself ---------- */
+
+/* Floating glass: works on what is behind it */
+.top-actions > *, .composer, .events, .card, .attachment {
+  background: var(--glass);
+  -webkit-backdrop-filter: var(--blur);
+  backdrop-filter: var(--blur);
+  box-shadow: var(--rim), var(--shadow-float);
+}
+/* Replies and suggestions are clear glass too, so they need the blur to keep text readable */
+.message.assistant .body, .suggestion { -webkit-backdrop-filter: var(--blur); backdrop-filter: var(--blur); }
+
+/* Panes that glass.js gave a lens: the blur, then the bent edges, then the colour boost */
+.lensed { backdrop-filter: blur(9px) var(--lens) saturate(1.2) brightness(1.12); }
+.lens-defs { position: absolute; width: 0; height: 0; overflow: hidden; }
+
+/* The faint rim. A gradient is painted over the whole element, then a mask keeps only a
+   1px ring of it (the mask cuts out everything inside the padding). */
+.top-actions > *::before, .composer::before, .events::before, .card::before,
+.message.assistant .body::before, .suggestion::before {
+  content: ""; position: absolute; inset: 0; border-radius: inherit; padding: 1px; pointer-events: none;
+  background: linear-gradient(135deg, rgba(255, 255, 255, 0.26) 0%, rgba(255, 255, 255, 0.06) 28%,
+    rgba(255, 255, 255, 0.02) 60%, rgba(255, 255, 255, 0.14) 100%);
+  -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
+  -webkit-mask-composite: xor;
+  mask: linear-gradient(#000 0 0) content-box exclude, linear-gradient(#000 0 0);
+}
+
+/* ---------- top: the name as plain text, and each control its own small piece of glass ---------- */
+/* The bar itself is see-through and lets clicks pass, so only the chips and the name sit on the sky */
+.topbar {
+  position: fixed; top: 12px; left: 14px; right: 14px; z-index: 20; height: 52px;
+  display: flex; align-items: center; justify-content: space-between; gap: 12px;
+  padding: 0 0 0 6px; pointer-events: none;
+}
+.topbar > * { pointer-events: auto; }
+/* No pane behind the name: a soft light glow keeps it readable over darker sky */
+.brand {
+  flex: none; font-weight: 650; font-size: 16px; letter-spacing: -0.01em; display: flex; align-items: center; gap: 9px;
+  white-space: nowrap; text-shadow: 0 0 14px rgba(255, 255, 255, 0.6), 0 0 2px rgba(255, 255, 255, 0.35);
+}
+.tag {
+  font-size: 11px; font-weight: 650; color: var(--accent); background: rgba(255, 255, 255, 0.55); text-shadow: none;
+  padding: 1px 7px; border-radius: 5px; box-shadow: 0 0 0 0.5px rgba(24, 39, 75, 0.08), 0 1px 3px rgba(24, 39, 75, 0.1);
+}
+/* Narrower windows drop the least needed chips first (see the end of this file); the user chip
+   can also shrink, ending a long name in "…" */
+.top-actions { display: flex; align-items: center; gap: 8px; min-width: 0; }
+/* ".topbar" in front so these win over the plain .ghost button style further down */
+.topbar .top-actions > * {
+  position: relative; display: inline-flex; align-items: center; height: 34px; padding: 0 13px;
+  border-radius: var(--r-md); white-space: nowrap; flex: none; font-size: 13px; color: var(--muted);
+  text-decoration: none; background: var(--glass); box-shadow: var(--rim), var(--shadow);
+}
+.topbar .top-actions > .ghost:hover { background: var(--sheen), linear-gradient(135deg, rgba(255, 255, 255, 0.55), rgba(255, 255, 255, 0.32)); color: var(--ink); box-shadow: var(--rim), var(--shadow-float); }
+.topbar .top-actions > .ghost.active { background: var(--sheen), linear-gradient(135deg, rgba(10, 122, 255, 0.2), rgba(10, 122, 255, 0.1)); color: var(--accent); }
+.topbar .top-actions > .user { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; display: block; line-height: 34px; }
+.user strong { color: var(--ink); font-weight: 600; }
+.topbar .top-actions > .cost { color: var(--accent); cursor: help; font-variant-numeric: tabular-nums; }
+.footer .price { color: var(--accent); cursor: help; border-bottom: 1px dotted var(--accent); }
+.ghost {
+  background: transparent; border: 0; color: var(--muted);
+  padding: 7px 12px; border-radius: var(--r-sm); font-size: 13.5px;
+}
+.ghost:hover { background: var(--hover); color: var(--ink); box-shadow: var(--hover-rim); }
+.ghost.active { background: var(--accent-soft); color: var(--accent); box-shadow: var(--accent-ring); }
+.ghost.small { padding: 4px 9px; font-size: 12.5px; }
+
+/* ---------- sign-in ---------- */
+.signin { flex: 1; display: grid; place-items: center; padding: var(--bar-space) 24px 24px; overflow-y: auto; }
+.card { position: relative; width: min(430px, 100%); border-radius: 18px; padding: 40px 34px 30px; text-align: center; }
+.card h1 { margin: 0 0 8px; font-size: 28px; font-weight: 700; letter-spacing: -0.022em; }
+.card p { color: var(--muted); margin: 0 0 22px; }
+.card .fine { font-size: 12.5px; color: var(--faint); margin: 20px 0 0; }
+.notice { background: var(--accent-soft); color: var(--accent) !important; padding: 10px 14px; border-radius: var(--r-md); box-shadow: var(--accent-ring); }
+.primary {
+  display: inline-block; background: var(--accent-fill); color: #fff; text-decoration: none;
+  font-weight: 600; padding: 11px 38px; border-radius: var(--r-md);
+  box-shadow: var(--button-shine), 0 1px 2px rgba(10, 80, 200, 0.3), 0 10px 24px rgba(10, 100, 235, 0.28);
+}
+.primary:hover { filter: brightness(1.08); transform: translateY(-1px); }
+
+/* ---------- chat layout ---------- */
+.layout { flex: 1; display: flex; min-height: 0; }
+.chat { flex: 1; display: flex; flex-direction: column; min-width: 0; }
+/* The messages fill the whole height and scroll UNDER the top bar and the message box.
+   - padding keeps the first and last message clear of them when you reach either end
+   - the negative bottom margin lets this box reach down behind the message box
+   - the mask fades messages out at the top (fully, before they reach the name) and bottom */
+.messages {
+  flex: 1; overflow-y: auto;
+  padding: calc(var(--bar-space) + 20px) max(22px, calc((100% - 780px) / 2)) calc(var(--dock) + 24px);
+  margin-bottom: calc(-1 * var(--dock));
+  -webkit-mask-image: linear-gradient(to bottom, transparent 50px, #000 92px, #000 calc(100% - 46px), transparent calc(100% - 30px));
+  mask-image: linear-gradient(to bottom, transparent 50px, #000 92px, #000 calc(100% - 46px), transparent calc(100% - 30px));
+}
+.messages, .event-list, .sandbox pre, .event pre { scrollbar-width: thin; scrollbar-color: rgba(60, 72, 100, 0.28) transparent; }
+
+.empty { text-align: center; margin-top: 9vh; }
+.empty h2 { font-size: 34px; font-weight: 700; letter-spacing: -0.025em; line-height: 1.15; margin: 0 0 8px; }
+.empty p { color: var(--muted); margin: 0 auto 24px; }
+.suggestions { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; max-width: 620px; margin: 0 auto; }
+.suggestion {
+  position: relative; text-align: left; color: var(--ink); background: var(--glass); border: 0; border-radius: var(--r-md);
+  padding: 14px 16px; box-shadow: var(--rim), var(--shadow);
+}
+.suggestion:hover {
+  transform: translateY(-2px); background: var(--sheen), linear-gradient(135deg, rgba(255, 255, 255, 0.5), rgba(255, 255, 255, 0.26));
+  box-shadow: var(--rim), var(--shadow-float);
+}
+
+.message { margin: 0 0 22px; animation: rise 0.42s var(--spring); }
+@keyframes rise { from { opacity: 0; transform: translateY(10px) scale(0.985); } }
+.message.user { display: flex; justify-content: flex-end; }
+/* Your messages: tinted glass. The corner nearest the edge is squarer, like a speech tail. */
+.bubble {
+  background: var(--accent-fill); color: #fff; padding: 10px 15px; border-radius: var(--r-md) var(--r-md) 3px var(--r-md);
+  max-width: 78%; white-space: pre-wrap; overflow-wrap: anywhere;
+  box-shadow: var(--button-shine), 0 1px 2px rgba(10, 80, 200, 0.25), 0 8px 22px rgba(10, 100, 235, 0.24);
+}
+/* The agent's replies: clear glass, a bit more solid so long answers stay easy to read */
+.message.assistant .body {
+  position: relative; background: var(--panel); border-radius: 3px var(--r-md) var(--r-md) var(--r-md);
+  padding: 13px 17px; box-shadow: var(--rim), var(--shadow);
+}
+.text p { margin: 0 0 8px; }
+.text p:last-child, .text ul:last-child, .text ol:last-child { margin-bottom: 0; }
+.text ul, .text ol { margin: 0 0 8px; padding-left: 22px; }
+.text h4 { margin: 6px 0; font-size: 15px; letter-spacing: -0.01em; }
+.text code { background: var(--well); padding: 1px 5px; border-radius: 4px; }
+.thinking { color: var(--faint); font-style: italic; }
+.thinking::after { content: ""; animation: dots 1.2s steps(4) infinite; }
+@keyframes dots { 0% { content: ""; } 25% { content: "."; } 50% { content: ".."; } 75% { content: "..."; } }
+.footer { font-size: 12px; color: var(--faint); margin: 7px 0 0 6px; font-variant-numeric: tabular-nums; }
+
+/* memories */
+.memory-slot { margin: 0 0 6px 6px; font-size: 13px; color: var(--muted); }
+.memory summary { cursor: pointer; }
+.memory.paused { color: #8a5a00; margin-bottom: 4px; } /* NEW in P4 */
+.memory ul {
+  margin: 6px 0 4px; padding: 8px 12px 8px 28px; border-radius: var(--r-sm);
+  background: rgba(255, 244, 214, 0.6); border: 1px solid rgba(226, 196, 120, 0.45);
+}
+
+/* Cards inside a reply share one look: a lighter sheet of glass with a thin line round it */
+.tool, .sandbox, .chart { background: var(--inner); border: 1px solid var(--line); border-radius: var(--r-sm); }
+
+/* tool chips */
+.tool { margin: 8px 0; font-size: 13.5px; }
+.tool summary { cursor: pointer; padding: 7px 11px; display: flex; align-items: center; gap: 8px; list-style: none; }
+.tool summary::-webkit-details-marker { display: none; }
+.tool-name { font-weight: 600; white-space: nowrap; }
+.tool-args { color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tool pre { margin: 0; padding: 8px 12px; border-top: 1px solid var(--line); overflow-x: auto; }
+.badge { font-size: 11px; font-weight: 600; padding: 0 7px; border-radius: 5px; white-space: nowrap; }
+.badge.gateway { background: rgba(124, 58, 237, 0.13); color: #6d28d9; }
+.badge.local { background: rgba(2, 132, 199, 0.13); color: #03618f; }
+
+/* NEW in P4: the Python sandbox card */
+.sandbox { margin: 10px 0; overflow: hidden; font-size: 13.5px; }
+/* on a narrow screen the status drops to its own line instead of running off the card */
+.sandbox-head { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 8px; padding: 8px 12px; background: var(--well); }
+.sandbox-title { font-weight: 600; white-space: nowrap; }
+.badge.no-internet { background: rgba(22, 163, 74, 0.15); color: #166534; }
+.sandbox-status { margin-left: auto; color: var(--muted); font-size: 12.5px; text-align: right; font-variant-numeric: tabular-nums; }
+.sandbox.running .sandbox-status { color: var(--accent); }
+.sandbox.failed { border-color: rgba(196, 41, 28, 0.3); }
+.sandbox.failed .sandbox-status { color: var(--error); }
+.sandbox pre { margin: 0; padding: 9px 12px; white-space: pre-wrap; overflow-wrap: anywhere; max-height: 320px; overflow-y: auto; }
+.sandbox-code { border-top: 1px solid var(--line); min-height: 2.4em; }
+.sandbox-label { padding: 4px 12px 0; border-top: 1px solid var(--line); color: var(--faint); font-size: 11.5px; }
+.sandbox-output { color: #3a3d46; }
+.sandbox.failed .sandbox-output { color: var(--error); background: var(--error-soft); }
+/* NEW in P4: the web page card (shares the sandbox card's look) */
+.badge.read-only { background: rgba(37, 99, 235, 0.13); color: #1d4ed8; }
+.web-url { padding: 7px 12px 0; border-top: 1px solid var(--line); font-family: ui-monospace, Menlo, monospace; font-size: 12.5px; color: #1d4ed8; overflow-wrap: anywhere; }
+.web-title { padding: 2px 12px 8px; font-weight: 600; }
+.web .sandbox-output { max-height: 140px; }
+.web-find { padding: 0 12px 8px; color: var(--muted); font-size: 12.5px; }
+
+/* charts: chart.js gives each line one of the --c-... colours above */
+.chart { margin: 10px 0; padding: 12px 12px 6px; }
+.chart figcaption { font-weight: 600; margin: 0 0 4px 4px; }
+.chart svg { width: 100%; height: auto; display: block; }
+.chart .grid { stroke: rgba(60, 72, 100, 0.14); }
+.chart .dot { fill: #fff; }
+.chart .tick { fill: var(--muted); font-size: 11px; }
+.chart .axis-label { fill: var(--muted); font-size: 12px; }
+.legend { display: flex; flex-wrap: wrap; gap: 14px; font-size: 12.5px; color: var(--muted); margin: 2px 0 4px 6px; }
+.legend i { display: inline-block; width: 10px; height: 10px; border-radius: 3px; margin-right: 6px; vertical-align: -1px; }
+/* dark glass, so it stands out over anything */
+.tooltip {
+  position: fixed; pointer-events: none; z-index: 50; color: #fff; font-size: 12px; padding: 5px 9px; border-radius: 6px;
+  background: rgba(28, 28, 32, 0.72); -webkit-backdrop-filter: blur(14px) saturate(1.8); backdrop-filter: blur(14px) saturate(1.8);
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.14), 0 6px 18px rgba(0, 0, 0, 0.22);
+}
+
+.error {
+  background: var(--error-soft); color: var(--error); padding: 8px 12px; border-radius: var(--r-sm); margin: 6px 0;
+  box-shadow: inset 0 0 0 1px rgba(196, 41, 28, 0.14);
+}
+
+/* ---------- composer: a floating pane the messages slide under ---------- */
+.composer {
+  position: relative; z-index: 5;
+  display: flex; align-items: flex-end; gap: 8px; margin: 0 max(22px, calc((100% - 780px) / 2));
+  border-radius: var(--r-lg); padding: 8px;
+}
+.composer:focus-within { box-shadow: var(--rim), 0 0 0 4px rgba(10, 122, 255, 0.16), var(--shadow-float); }
+.composer textarea {
+  flex: 1; border: none; outline: none; resize: none; font: inherit; color: inherit; background: none;
+  padding: 7px 0; max-height: 200px;
+}
+.composer textarea::placeholder { color: var(--muted); }
+.send {
+  width: 36px; height: 36px; border-radius: var(--r-sm); border: none; background: var(--accent-fill); color: #fff;
+  font-size: 18px; font-weight: 700; flex: none;
+  box-shadow: var(--button-shine), 0 4px 12px rgba(10, 100, 235, 0.3);
+}
+.send:hover:not(:disabled) { filter: brightness(1.1); }
+.send:disabled { opacity: 0.4; cursor: default; box-shadow: none; }
+/* NEW in P4: attaching a CSV */
+.attach { width: 36px; height: 36px; border-radius: var(--r-sm); border: none; background: none; font-size: 18px; flex: none; }
+.attach:hover { background: var(--hover); box-shadow: var(--hover-rim); }
+.attachment {
+  position: relative; z-index: 5;
+  display: flex; align-items: center; gap: 8px; width: fit-content; max-width: 100%;
+  margin: 0 max(22px, calc((100% - 780px) / 2)) 8px; padding: 6px 8px 6px 12px;
+  color: var(--accent); border-radius: var(--r-sm); font-size: 13px;
+}
+.attachment.bad { color: var(--error); }
+.attachment button { border: none; background: none; font-size: 16px; line-height: 1; padding: 2px 6px; border-radius: 5px; }
+.attachment button:hover { background: var(--hover); }
+.bubble .file { display: block; margin-top: 6px; font-size: 12.5px; opacity: 0.85; }
+.upload { font-size: 13px; color: var(--muted); margin: 2px 0 8px; }
+.upload.failed { color: var(--error); }
+.session-line { position: relative; z-index: 5; text-align: center; color: var(--faint); font-size: 11.5px; margin: 8px auto 14px; }
+
+/* ---------- behind the scenes: a floating glass pane ---------- */
+.events {
+  position: relative; width: 380px; margin: var(--bar-space) 14px 14px 0; border-radius: var(--r-lg); overflow: hidden;
+  display: flex; flex-direction: column; min-height: 0;
+}
+.events-head { display: flex; align-items: center; justify-content: space-between; padding: 16px 14px 0 20px; }
+.events-head h3 { margin: 0; font-size: 15px; letter-spacing: -0.01em; }
+.events-help { margin: 4px 20px 10px; font-size: 12.5px; color: var(--muted); }
+.event-list { flex: 1; overflow-y: auto; padding: 0 16px 18px; font-size: 12.5px; }
+.event-turn { margin: 12px 0 6px; font-weight: 600; color: var(--accent); }
+.event { border-bottom: 1px solid var(--line); }
+.event summary { cursor: pointer; padding: 5px 2px; font-family: ui-monospace, Menlo, monospace; }
+.event pre { margin: 0 0 6px; padding: 8px 10px; background: var(--well); border-radius: 6px; white-space: pre-wrap; overflow-wrap: anywhere; max-height: 260px; overflow-y: auto; }
+
+/* ---------- narrower windows: drop the least needed chips at the top first ---------- */
+@media (max-width: 1000px) { .topbar .top-actions > .user { display: none; } }
+@media (max-width: 900px) { .topbar .top-actions > .bill { display: none; } }
+@media (max-width: 800px) { .topbar .top-actions > .cost { display: none; } }
+
+@media (max-width: 760px) {
+  .suggestions { grid-template-columns: 1fr; }
+  /* the panel floats over the chat here, so its blur has real work to do */
+  .events { position: fixed; inset: var(--bar-space) 10px 10px auto; z-index: 15; width: min(380px, calc(100% - 20px)); margin: 0; }
+  .topbar { left: 8px; right: 8px; }
+  .top-actions { gap: 6px; }
+  .topbar .top-actions > * { padding: 0 11px; }
+}
+
+/* phones: signed in, the name makes way so the three buttons fit; signed out, it stays */
+@media (max-width: 520px) {
+  .topbar:has(.top-actions:not([hidden])) .brand { display: none; }
+  .top-actions { margin-left: auto; }
+  .tag { display: none; }
+}
+
+/* ---------- for people who asked their computer for less ---------- */
+
+/* Less motion: nothing slides, springs or fades in */
+@media (prefers-reduced-motion: reduce) {
+  .message { animation: none; }
+  .sky { transition: none; }
+  button, .primary, .ghost { transition: none; }
+  button:active:not(:disabled), .primary:active, .primary:hover, .suggestion:hover { transform: none; }
+}
+
+/* Less transparency (a macOS accessibility setting): nearly solid panels and no blur */
+@media (prefers-reduced-transparency: reduce) {
+  :root {
+    --glass: rgba(255, 255, 255, 0.94);
+    --panel: rgba(255, 255, 255, 0.96);
+    --inner: rgba(255, 255, 255, 0.9);
+    --blur: none;
+  }
+}
+
+/* A browser that cannot blur what is behind an element: use more solid glass so text stays readable */
+@supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+  :root { --glass: rgba(255, 255, 255, 0.9); --panel: rgba(255, 255, 255, 0.92); }
+}
