@@ -200,8 +200,8 @@ it ran and how many bytes went each way (sizes only, never audio or words).
 
 - **An idle timeout**: a forgotten open call streams silence until its 5 minutes are up.
 - **The search limit counts per call** in voice (5 searches a call), since there are no typed messages to reset it.
-- **The Guardrail on what you say**: text chat checks prompts (P5); voice doesn't yet. Checking the user's caption
-  before the model acts on it is possible but adds delay.
+- **The Guardrail on what you say**: it checks pages, files and documents (P5, P9), but not what users type or
+  say. Checking each caption before the model acts on it is possible, but adds delay.
 - **Memory for voice**: calls start fresh and aren't remembered.
 - **Choosing the voice and language** on the page (Nova Sonic has several voices and languages).
 - **A clearer hang-up button**: a "Hang up" label or tooltip on ■, and a timer while the call is open.

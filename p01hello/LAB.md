@@ -54,6 +54,7 @@ In the traces, each trip to the model is a span (see step 4).
 
 ```bash
 cd p01hello
+export AWS_PROFILE=<your-profile> AWS_REGION=us-east-1
 (cd app/agent && uv sync)            # Python venv for the agent
 (cd agentcore/cdk && npm install)    # CDK dependencies (left out of the zip)
 
@@ -91,6 +92,24 @@ agentcore traces runtime list
    Find the model call, the tool calls and the token counts for one request.
 4. **Failure.** Ask for the time in "Atlantis". The tool returns a polite error and the model recovers.
    Then make `current_time` raise an exception instead and see what Runtime and the logs show.
+
+## What it costs
+
+- **The model:** Claude Sonnet 4.6 at $3 / $15 per million tokens in / out, about 1–2 cents per message. A long chat
+  costs more per message, because every call resends the whole conversation.
+- **Runtime:** billed per second while the agent works. An idle agent costs close to nothing.
+- **Logs and traces:** CloudWatch, pennies for a lab.
+
+Set the budget alert (see the README) before you deploy.
+
+## Security and personal data
+
+- **Who can call it:** only IAM users and roles in your account that have permission. There's no public URL and no
+  sign-in of its own yet: P3 adds one.
+- **The role:** the agent's role may call any Bedrock model. Narrow it to the one in use before anything real.
+- **What's stored:** the chat lives only in the session's microVM and is gone when the session ends. The traces keep
+  your prompts and replies, in us-east-1, and AWS creates the agent's log group with no expiry (P3 shows how to set
+  one). Use made-up details.
 
 ## What to take away
 
