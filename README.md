@@ -141,7 +141,7 @@ The commands in this lab are written for a Mac (the default zsh shell). On Linux
 except a few: replace `pbcopy`/`pbpaste` with `xclip -selection clipboard` (or paste by hand), and replace
 zsh's `read -rs "?Prompt: " VAR` with bash's `read -rsp "Prompt: " VAR`.
 
-1. **Tools**: Node 20+, Python 3.10+, [uv](https://docs.astral.sh/uv/), AWS CLI v2.
+1. **Tools**: Node 20+, Python 3.11+, [uv](https://docs.astral.sh/uv/), AWS CLI v2.
    ```bash
    npm install -g @aws/agentcore      # the new AgentCore CLI (v1.x)
    ```

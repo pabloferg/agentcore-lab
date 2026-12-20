@@ -366,8 +366,6 @@ package this module installs against public lists of known security problems. Wh
 and why packages need watching at all: [Keeping packages safe](../KEEPING-PACKAGES-SAFE.md).
 
 **Still open:**
-- Packages (first scan, 13 December 2026): the agent's tracing library (OpenTelemetry) and the CDK have known
-  problems, both low risk here. The fixes are in [Keeping packages safe](../KEEPING-PACKAGES-SAFE.md); P4 has them.
 - The agent's role may call any Bedrock model; narrow it to the one in use.
 - A hosted page would keep its secret in Secrets Manager and need HTTPS and rate limits.
 

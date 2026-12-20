@@ -100,7 +100,10 @@ The first run of `check-packages.sh` found the same two things in every module (
   prints a warning about the currency Lambda's code (`objectVersion is not defined`); it doesn't apply to us,
   because the code's file is named after its fingerprint, so changed code always gets a new name.
 
-P1 to P3 still need the same changes (both CDK packages, and the tracing library): run `./check-packages.sh` before you deploy them.
+P1 to P3 got the same changes on 20 December 2026: `aws-cdk-lib ~2.279.0`, `aws-cdk ~2.1149.0` and
+`aws-opentelemetry-distro ~= 0.24.0`. The scan also found a newer problem in `semver` inside the old CDK; the same
+update fixed it. In P1 and P2 the only change in AWS resources is the CDK's version stamp; in P3 it's the same
+stricter Gateway trust rule as in P4. All three scan clear.
 
 **What Dependabot found that our scan missed.** The first push with Dependabot on reported 110 alerts, 86 of them
 for **Pillow** (an image library) in P1's and P2's Streamlit page. Our scan had said ✓.
@@ -112,7 +115,7 @@ for **Pillow** (an image library) in P1's and P2's Streamlit page. Our scan had 
 - **Fixes:**
   - `check-packages.sh` now checks **every version in each lock file**, and shows the scanner's own error if it fails.
   - For P1 and P2's pages, raising `requires-python` to `>=3.11` drops the old version from the lock file.
-    That's still to do for P1 and P2.
+    Done for P1 and P2 on 20 December 2026: their lock files now hold only Pillow 13.0.0.
 - **Lesson:** two independent checks are better than one. The second one found a blind spot in the first.
 The lesson: **none of the lab's own code changed, yet four working modules picked up known problems in a
 few weeks.** Packages age. That's why the scan is a habit, not a one-off.
